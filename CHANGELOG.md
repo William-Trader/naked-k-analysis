@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.4.0 — 2026-12-06
+
+工程向升级：**可观测性 + 存活探针 + 回滚能力**。不触碰交易规则、门禁、研究结论；样本外验证纪律不变（test 段仍视为已使用，禁止再次调参）。
+
+### 新增
+- `GET /api/ping`：无鉴权存活探针，仅返回 `ok / service / version / ts`，不泄露 DB 路径、设置、缓存或任何行情数据。供监控与负载均衡健康检查使用。
+- `GET /api/metrics`（需 token）：Prometheus text exposition v0.0.4，零第三方依赖。指标：`nk_up`、`nk_requests_total`、`nk_request_seconds_sum`、`nk_request_seconds_max`、`nk_errors_total`、`nk_requests_by_endpoint_total{endpoint}`。
+- 指标按 API 端点名聚合（动态路径归一为 `other`），基数有界；metrics 端点自身不计入，避免自我放大。
+- `deploy/rollback-2.4.0.sh`：一键回滚（停止服务 → 恢复备份目录 → 恢复 systemd → reload），带确认提示。
+
+### 变更
+- 版本标记 2.3.0 → 2.4.0（`dashboard/server.py` 的 `/api/health` 与 `/api/ping`、README 徽章）。
+- 新增 `tests/test_ping_metrics.py`（探针字段、指标格式、基数有界、自我计数排除、版本一致性）。
+
+### 验证
+- 单测 307 → 312 全绿（stdlib unittest，无新增依赖）。
+- 安全默认不变：`NK_DASH_TOKEN` 存在时除 `/api/ping` 与静态资源外全部 401；CORS 白名单不变；`/api/health` 仍需鉴权。
+- 交易逻辑、研究门禁（v22 champion）、时空描述层字段均**未改动**。
+
+
 ## 2.3.0 — 2026-11-12
 
 新增**自适应时空分析体系**（`nakedk/spacetime.py`）、**全状态 QQ 推送**，并完成 101 生产部署与真实前端展示。不推倒、不替换现有分析链路。

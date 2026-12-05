@@ -56,6 +56,68 @@ _subs = []
 _subs_lock = threading.Lock()
 _LAST_AUTO_AT = 0
 _AUTO_RUNS = 0
+# v2.4.0 observability: in-process request/latency counters (no dependency).
+_METRICS_LOCK = threading.Lock()
+_METRICS = {
+    "requests_total": 0,
+    "request_seconds_sum": 0.0,
+    "request_seconds_max": 0.0,
+    "errors_total": 0,
+    "by_path": {},
+}
+_START_TS = time.time()
+
+
+def _metric_observe(path, elapsed, is_error=False):
+    """Bounded-cardinality metrics: only count known API prefixes."""
+    bucket = path.split("?")[0]
+    if bucket == "/api/metrics":  # avoid self-instrumentation drift
+        return
+    if bucket.startswith("/app/") or bucket.startswith("/vendor/") or bucket in ("/styles.css", "/"):
+        bucket = "static"
+    elif bucket.startswith("/api/"):
+        bucket = bucket.split("/")[2]  # health, overview, symbol, ...
+    else:
+        bucket = "other"
+    with _METRICS_LOCK:
+        _METRICS["requests_total"] += 1
+        _METRICS["request_seconds_sum"] += elapsed
+        if elapsed > _METRICS["request_seconds_max"]:
+            _METRICS["request_seconds_max"] = elapsed
+        if is_error:
+            _METRICS["errors_total"] += 1
+        d = _METRICS["by_path"]
+        d[bucket] = d.get(bucket, 0) + 1
+
+
+def api_metrics_text():
+    """Prometheus text exposition v0.0.4; stdlib only, no第三方依赖."""
+    with _METRICS_LOCK:
+        m = dict(_METRICS)
+        by_path = dict(m["by_path"])
+    uptime = max(0.0, time.time() - _START_TS)
+    lines = [
+        "# HELP nk_up Process uptime in seconds.",
+        "# TYPE nk_up gauge",
+        "nk_up %.3f" % uptime,
+        "# HELP nk_requests_total Requests served since start.",
+        "# TYPE nk_requests_total counter",
+        "nk_requests_total %d" % m["requests_total"],
+        "# HELP nk_request_seconds_sum Sum of request durations.",
+        "# TYPE nk_request_seconds_sum counter",
+        "nk_request_seconds_sum %.6f" % m["request_seconds_sum"],
+        "# HELP nk_request_seconds_max Max request duration.",
+        "# TYPE nk_request_seconds_max gauge",
+        "nk_request_seconds_max %.6f" % m["request_seconds_max"],
+        "# HELP nk_errors_total Internal/server errors since start.",
+        "# TYPE nk_errors_total counter",
+        "nk_errors_total %d" % m["errors_total"],
+        "# HELP nk_requests_by_endpoint_total Requests by API endpoint.",
+        "# TYPE nk_requests_by_endpoint_total counter",
+    ]
+    for k in sorted(by_path):
+        lines.append('nk_requests_by_endpoint_total{endpoint="%s"} %d' % (k, by_path[k]))
+    return "\n".join(lines) + "\n"
 
 STATIC_TYPES = {
     ".js": "application/javascript; charset=utf-8",
@@ -171,7 +233,7 @@ def api_health():
     return {
         "ok": db_ok,
         "service": "naked-k-price-action-terminal",
-        "version": "2.3.0",
+        "version": "2.4.0",
         "as_of": int(time.time() * 1000),
         "db": DB,
         "plans": stats,
@@ -417,6 +479,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/styles.css" or path.startswith("/app/") \
                 or path.startswith("/vendor/"):
             return True
+        # v2.4.0: liveness probe must stay unauthenticated for monitoring.
+        # It exposes no data beyond service/version/timestamp.
+        if path == "/api/ping":
+            return True
         if not TOKEN:
             return True
         if self.headers.get("Authorization", "") == "Bearer " + TOKEN:
@@ -447,7 +513,15 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authorized(q):
             self._send({"error": "unauthorized"}, status=401)
             return
+        _t0 = time.time()
         try:
+            if path == "/api/ping":
+                _metric_observe(path, time.time() - _t0)
+                return self._send({"ok": True, "service": "naked-k",
+                                   "version": "2.4.0", "ts": int(time.time() * 1000)})
+            if path == "/api/metrics":
+                _metric_observe(path, time.time() - _t0)
+                return self._send(api_metrics_text(), "text/plain; version=0.0.4; charset=utf-8")
             if path == "/api/health":
                 return self._send(api_health())
             if path == "/api/universe":
@@ -485,7 +559,10 @@ class Handler(BaseHTTPRequestHandler):
             # Never leak source paths / stack frames to anonymous callers.
             sys.stderr.write("GET %s failed: %s\n%s" %
                              (path, e, traceback.format_exc(limit=4)))
+            _metric_observe(path, time.time() - _t0, is_error=True)
             self._send({"error": "internal error"}, status=500)
+        else:
+            _metric_observe(path, time.time() - _t0)
 
     def do_POST(self):
         u = urlparse(self.path)

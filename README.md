@@ -6,7 +6,7 @@
 
 [![ci](https://github.com/William-Trader/naked-k-analysis/actions/workflows/ci.yml/badge.svg)](https://github.com/William-Trader/naked-k-analysis/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![version](https://img.shields.io/badge/version-2.3.0-blue.svg)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-2.4.0-blue.svg)](CHANGELOG.md)
 [![dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](#工程约束)
 [![tests](https://img.shields.io/badge/tests-307%20passing-brightgreen.svg)](#工程约束)
 [![License](https://img.shields.io/badge/License-Personal%20Use%20%26%20Group%20Exchange-blue.svg)](LICENSE)
@@ -220,6 +220,27 @@ PORT=8081 python3 dashboard/server.py
 | `BEAGLE_PUSH_SSH` | 通过远程网关发送的 SSH host | 空（本机） |
 
 ---
+
+## 可观测性（2.4.0）
+
+| 端点 | 鉴权 | 用途 |
+|---|---|---|
+| `GET /api/ping` | 无 | 存活探针，仅返回 `ok/service/version/ts`，不含任何数据 |
+| `GET /api/metrics` | 需 token | Prometheus 文本指标（请求数/延迟/错误/按端点分布），零依赖 |
+
+Prometheus 抓取示例：
+
+```yaml
+scrape_configs:
+  - job_name: nakedk
+    metrics_path: /api/metrics
+    params:
+      token: ["$NK_DASH_TOKEN"]
+    static_configs:
+      - targets: ["127.0.0.1:8081"]
+```
+
+> 研究纪律不变：交易规则与样本外验证结论不因工程升级而改变。详见 [CHANGELOG.md](CHANGELOG.md) 2.4.0。
 
 ## API
 
