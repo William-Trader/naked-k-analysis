@@ -1,5 +1,19 @@
 const NF = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 const NF4 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 });
+const hour = new Intl.DateTimeFormat('zh-CN', {hourCycle:'h23',hour:'2-digit',minute:'2-digit'});
+const day = new Intl.DateTimeFormat('zh-CN', {month:'2-digit',day:'2-digit'});
+const month = new Intl.DateTimeFormat('zh-CN', {month:'short'});
+const year = new Intl.DateTimeFormat('zh-CN', {year:'numeric'});
+const full = new Intl.DateTimeFormat('zh-CN', {hourCycle:'h23',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+
+export function chartTime(seconds) {
+  return timeFull(seconds * 1000);
+}
+
+export function chartTick(seconds, kind) {
+  const date = new Date(seconds * 1000);
+  return (kind === 0 ? year : kind === 1 ? month : kind === 2 ? day : hour).format(date);
+}
 
 export function fmt(n, d = 2) {
   if (n === null || n === undefined || Number.isNaN(Number(n))) return '—';
@@ -44,14 +58,11 @@ export function esc(s) {
 }
 export function timeHM(ms) {
   if (!ms) return '—';
-  const d = new Date(Number(ms));
-  return d.toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit' });
+  return hour.format(Number(ms));
 }
 export function timeFull(ms) {
   if (!ms) return '—';
-  const d = new Date(Number(ms));
-  return d.toLocaleString('zh-CN', { hour12: false, month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit' });
+  return full.format(Number(ms));
 }
 export function timeAgo(ms) {
   if (!ms) return '—';

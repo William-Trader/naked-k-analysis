@@ -11,7 +11,7 @@ def _clamp(x, lo=0.0, hi=100.0):
     return max(lo, min(hi, x))
 
 
-def trend_score(f: dict, params: dict | None = None) -> dict:
+def trend_score(f: dict, params: dict | None = None, *, legacy=False) -> dict:
     p = params or {}
     adx_trend = p.get("trend_adx_trend", 20.0)
     up = p.get("trend_label_up", 60.0)
@@ -34,16 +34,22 @@ def trend_score(f: dict, params: dict | None = None) -> dict:
 
     ema = 1.0 if (e20 > e50 and p > e20) else (-1.0 if (e20 < e50 and p < e20) else 0.0)
     strength = _clamp((adx - 15.0) / 25.0, 0.0, 1.0)  # 0 at 15, 1 at 40
-    pos_s = (_clamp(pos if pos is not None else 0.5) - 0.5) * 2.0
+    pos_s = (_clamp(pos if pos is not None else 0.5, 0.0, 1.0) - 0.5) * 2.0
     mom = _clamp(ret24 / 3.0, -1.0, 1.0)
 
     slope = 0.0
-    if ema:
-        slope += 5.0 if (ema > 0 and ema_slope > 0) or (ema < 0 and ema_slope < 0) else -5.0
-    if adx_slope >= 2:
-        slope += 3.0
-    elif adx_slope <= -2:
-        slope -= 3.0
+    if legacy:
+        if ema:
+            slope += 5.0 if ema * ema_slope > 0 else -5.0
+        if adx_slope >= 2:
+            slope += 3.0
+        elif adx_slope <= -2:
+            slope -= 3.0
+    else:
+        # ADX strength is unsigned. A strengthening downtrend must decrease
+        # the trend score by as much as a strengthening uptrend increases it.
+        slope = _clamp(ema_slope * 5.0, -5.0, 5.0)
+        slope += ema * _clamp(adx_slope * 1.5, -3.0, 3.0)
     score = 50.0 + 20.0 * ema * strength + 10.0 * pos_s + 10.0 * mom + slope
     score = _clamp(score)
     if adx < adx_trend:

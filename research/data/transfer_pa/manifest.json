@@ -1,0 +1,27 @@
+{
+  "end_ms": 1794456000000,
+  "files": {
+    "BNBUSDT_1h.json.gz": {
+      "expected_rows": 17516,
+      "rows": 17516,
+      "sha256": "14f5903015aa80bc4fc7a276846eca2ad2a03d4644fae3ab59f807eb8b56caf1"
+    },
+    "BNBUSDT_4h.json.gz": {
+      "expected_rows": 4379,
+      "rows": 4379,
+      "sha256": "3e965c14c15cb7a7b4ad3371c4d4f5399ea0da352bc59aad31d42830045b35e4"
+    },
+    "SOLUSDT_1h.json.gz": {
+      "expected_rows": 17516,
+      "rows": 17516,
+      "sha256": "61d3b8a7c6766ecba80b3e50ef95131e4d4eb810bd8b182cf248e91e42418785"
+    },
+    "SOLUSDT_4h.json.gz": {
+      "expected_rows": 4379,
+      "rows": 4379,
+      "sha256": "ee40a47017a4da78e9ccb3e3b748e68cd2360ec277a4d95d6b16b43d48522ee5"
+    }
+  },
+  "source": "https://data-api.binance.vision/api/v3/klines",
+  "start_ms": 1731398400000
+}

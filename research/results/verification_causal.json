@@ -1,0 +1,447 @@
+{
+  "candidate": {
+    "gate": "v22",
+    "name": "v22_p1.5_3.0_22",
+    "params": {
+      "adx_min": 22,
+      "stop_atr": 1.5,
+      "target_atr": 3.0
+    }
+  },
+  "data": {
+    "base": "https://data-api.binance.vision",
+    "days": 730,
+    "rows": {
+      "BTCUSDT_1h.json.gz": 17519,
+      "BTCUSDT_4h.json.gz": 4379,
+      "ETHUSDT_1h.json.gz": 17519,
+      "ETHUSDT_4h.json.gz": 4379
+    },
+    "sha256": "e8ea5905476ef45d"
+  },
+  "generated_at": 1796576672260,
+  "scenarios": [
+    {
+      "baseline": {
+        "avg_ret": 0.0211,
+        "folds": 4,
+        "hit_rate": 47.33,
+        "max_drawdown": -9.75,
+        "positive_folds": 2,
+        "robustness": 0.28851,
+        "sharpe_per_trade": -0.007,
+        "trades": 169,
+        "wilson_low": 30.9
+      },
+      "candidate": {
+        "avg_ret": 0.1634,
+        "folds": 4,
+        "hit_rate": 58.82,
+        "max_drawdown": -3.11,
+        "positive_folds": 3,
+        "robustness": 0.66164,
+        "sharpe_per_trade": 0.183,
+        "trades": 51,
+        "wilson_low": 34.4
+      },
+      "candidate_wins": true,
+      "cost_bps": 12.0,
+      "range": [
+        3282,
+        4377
+      ],
+      "scenario": "reference (12bp, 2 symbols)",
+      "symbols": [
+        "BTCUSDT",
+        "ETHUSDT"
+      ]
+    },
+    {
+      "baseline": {
+        "avg_ret": -0.0189,
+        "folds": 4,
+        "hit_rate": 46.13,
+        "max_drawdown": -12.69,
+        "positive_folds": 2,
+        "robustness": 0.19691,
+        "sharpe_per_trade": -0.051,
+        "trades": 169,
+        "wilson_low": 29.9
+      },
+      "candidate": {
+        "avg_ret": 0.1234,
+        "folds": 4,
+        "hit_rate": 56.83,
+        "max_drawdown": -3.46,
+        "positive_folds": 3,
+        "robustness": 0.60525,
+        "sharpe_per_trade": 0.136,
+        "trades": 51,
+        "wilson_low": 34.4
+      },
+      "candidate_wins": true,
+      "cost_bps": 16,
+      "range": [
+        3282,
+        4377
+      ],
+      "scenario": "cost 16bp",
+      "symbols": [
+        "BTCUSDT",
+        "ETHUSDT"
+      ]
+    },
+    {
+      "baseline": {
+        "avg_ret": -0.0589,
+        "folds": 4,
+        "hit_rate": 44.37,
+        "max_drawdown": -15.62,
+        "positive_folds": 2,
+        "robustness": 0.10675,
+        "sharpe_per_trade": -0.096,
+        "trades": 169,
+        "wilson_low": 27.7
+      },
+      "candidate": {
+        "avg_ret": 0.0834,
+        "folds": 4,
+        "hit_rate": 54.9,
+        "max_drawdown": -3.81,
+        "positive_folds": 3,
+        "robustness": 0.5343,
+        "sharpe_per_trade": 0.088,
+        "trades": 51,
+        "wilson_low": 31.4
+      },
+      "candidate_wins": true,
+      "cost_bps": 20,
+      "range": [
+        3282,
+        4377
+      ],
+      "scenario": "cost 20bp",
+      "symbols": [
+        "BTCUSDT",
+        "ETHUSDT"
+      ]
+    },
+    {
+      "baseline": {
+        "avg_ret": -0.1089,
+        "folds": 4,
+        "hit_rate": 41.41,
+        "max_drawdown": -19.14,
+        "positive_folds": 2,
+        "robustness": 0.006,
+        "sharpe_per_trade": -0.151,
+        "trades": 169,
+        "wilson_low": 24.6
+      },
+      "candidate": {
+        "avg_ret": 0.0334,
+        "folds": 4,
+        "hit_rate": 52.91,
+        "max_drawdown": -4.39,
+        "positive_folds": 2,
+        "robustness": 0.34582,
+        "sharpe_per_trade": 0.028,
+        "trades": 51,
+        "wilson_low": 28.4
+      },
+      "candidate_wins": true,
+      "cost_bps": 25,
+      "range": [
+        3282,
+        4377
+      ],
+      "scenario": "cost 25bp",
+      "symbols": [
+        "BTCUSDT",
+        "ETHUSDT"
+      ]
+    },
+    {
+      "baseline": {
+        "avg_ret": -0.111,
+        "folds": 2,
+        "hit_rate": 40.7,
+        "max_drawdown": -9.75,
+        "positive_folds": 0,
+        "robustness": -0.12659,
+        "sharpe_per_trade": -0.15,
+        "trades": 86,
+        "wilson_low": 30.9
+      },
+      "candidate": {
+        "avg_ret": 0.012,
+        "folds": 2,
+        "hit_rate": 51.7,
+        "max_drawdown": -3.11,
+        "positive_folds": 1,
+        "robustness": 0.30726,
+        "sharpe_per_trade": 0.018,
+        "trades": 29,
+        "wilson_low": 34.4
+      },
+      "candidate_wins": true,
+      "cost_bps": 12.0,
+      "range": [
+        3282,
+        4377
+      ],
+      "scenario": "BTCUSDT only",
+      "symbols": [
+        "BTCUSDT"
+      ]
+    },
+    {
+      "baseline": {
+        "avg_ret": 0.158,
+        "folds": 2,
+        "hit_rate": 54.2,
+        "max_drawdown": -5.54,
+        "positive_folds": 2,
+        "robustness": 0.72087,
+        "sharpe_per_trade": 0.136,
+        "trades": 83,
+        "wilson_low": 43.5
+      },
+      "candidate": {
+        "avg_ret": 0.363,
+        "folds": 2,
+        "hit_rate": 68.2,
+        "max_drawdown": -2.3,
+        "positive_folds": 2,
+        "robustness": 0.75628,
+        "sharpe_per_trade": 0.349,
+        "trades": 22,
+        "wilson_low": 47.3
+      },
+      "candidate_wins": true,
+      "cost_bps": 12.0,
+      "range": [
+        3282,
+        4377
+      ],
+      "scenario": "ETHUSDT only",
+      "symbols": [
+        "ETHUSDT"
+      ]
+    },
+    {
+      "baseline": {
+        "avg_ret": -0.0123,
+        "folds": 4,
+        "hit_rate": 42.47,
+        "max_drawdown": -6.37,
+        "positive_folds": 1,
+        "robustness": 0.13185,
+        "sharpe_per_trade": -0.054,
+        "trades": 73,
+        "wilson_low": 20.8
+      },
+      "candidate": {
+        "avg_ret": 0.2272,
+        "folds": 4,
+        "hit_rate": 62.94,
+        "max_drawdown": -2.75,
+        "positive_folds": 4,
+        "robustness": 0.76264,
+        "sharpe_per_trade": 0.261,
+        "trades": 27,
+        "wilson_low": 30.1
+      },
+      "candidate_wins": true,
+      "cost_bps": 12.0,
+      "range": [
+        3282,
+        3829
+      ],
+      "scenario": "test first half",
+      "symbols": [
+        "BTCUSDT",
+        "ETHUSDT"
+      ]
+    },
+    {
+      "baseline": {
+        "avg_ret": 0.0462,
+        "folds": 4,
+        "hit_rate": 51.05,
+        "max_drawdown": -7.91,
+        "positive_folds": 3,
+        "robustness": 0.44182,
+        "sharpe_per_trade": 0.033,
+        "trades": 96,
+        "wilson_low": 32.3
+      },
+      "candidate": {
+        "avg_ret": 0.0922,
+        "folds": 4,
+        "hit_rate": 54.17,
+        "max_drawdown": -3.11,
+        "positive_folds": 2,
+        "robustness": 0.35535,
+        "sharpe_per_trade": 0.09,
+        "trades": 24,
+        "wilson_low": 26.8
+      },
+      "candidate_wins": false,
+      "cost_bps": 12.0,
+      "range": [
+        3829,
+        4377
+      ],
+      "scenario": "test second half",
+      "symbols": [
+        "BTCUSDT",
+        "ETHUSDT"
+      ]
+    },
+    {
+      "baseline": {
+        "avg_ret": 0.0211,
+        "folds": 4,
+        "hit_rate": 47.33,
+        "max_drawdown": -9.75,
+        "positive_folds": 2,
+        "robustness": 0.28851,
+        "sharpe_per_trade": -0.007,
+        "trades": 169,
+        "wilson_low": 30.9
+      },
+      "candidate": {
+        "avg_ret": 0.2155,
+        "folds": 4,
+        "hit_rate": 59.98,
+        "max_drawdown": -2.99,
+        "positive_folds": 3,
+        "robustness": 0.70387,
+        "sharpe_per_trade": 0.206,
+        "trades": 55,
+        "wilson_low": 36.1
+      },
+      "candidate_wins": true,
+      "cost_bps": 12.0,
+      "range": [
+        3282,
+        4377
+      ],
+      "scenario": "neighbour adx_min=20",
+      "symbols": [
+        "BTCUSDT",
+        "ETHUSDT"
+      ]
+    },
+    {
+      "baseline": {
+        "avg_ret": 0.0211,
+        "folds": 4,
+        "hit_rate": 47.33,
+        "max_drawdown": -9.75,
+        "positive_folds": 2,
+        "robustness": 0.28851,
+        "sharpe_per_trade": -0.007,
+        "trades": 169,
+        "wilson_low": 30.9
+      },
+      "candidate": {
+        "avg_ret": 0.1566,
+        "folds": 4,
+        "hit_rate": 59.58,
+        "max_drawdown": -3.11,
+        "positive_folds": 3,
+        "robustness": 0.64322,
+        "sharpe_per_trade": 0.157,
+        "trades": 47,
+        "wilson_low": 33.5
+      },
+      "candidate_wins": true,
+      "cost_bps": 12.0,
+      "range": [
+        3282,
+        4377
+      ],
+      "scenario": "neighbour adx_min=24",
+      "symbols": [
+        "BTCUSDT",
+        "ETHUSDT"
+      ]
+    },
+    {
+      "baseline": {
+        "avg_ret": 0.0211,
+        "folds": 4,
+        "hit_rate": 47.33,
+        "max_drawdown": -9.75,
+        "positive_folds": 2,
+        "robustness": 0.28851,
+        "sharpe_per_trade": -0.007,
+        "trades": 169,
+        "wilson_low": 30.9
+      },
+      "candidate": {
+        "avg_ret": 0.1628,
+        "folds": 4,
+        "hit_rate": 58.82,
+        "max_drawdown": -3.32,
+        "positive_folds": 3,
+        "robustness": 0.65945,
+        "sharpe_per_trade": 0.181,
+        "trades": 51,
+        "wilson_low": 34.4
+      },
+      "candidate_wins": true,
+      "cost_bps": 12.0,
+      "range": [
+        3282,
+        4377
+      ],
+      "scenario": "neighbour stop_atr=1.25",
+      "symbols": [
+        "BTCUSDT",
+        "ETHUSDT"
+      ]
+    },
+    {
+      "baseline": {
+        "avg_ret": 0.0211,
+        "folds": 4,
+        "hit_rate": 47.33,
+        "max_drawdown": -9.75,
+        "positive_folds": 2,
+        "robustness": 0.28851,
+        "sharpe_per_trade": -0.007,
+        "trades": 169,
+        "wilson_low": 30.9
+      },
+      "candidate": {
+        "avg_ret": 0.1589,
+        "folds": 4,
+        "hit_rate": 58.82,
+        "max_drawdown": -3.11,
+        "positive_folds": 3,
+        "robustness": 0.65568,
+        "sharpe_per_trade": 0.177,
+        "trades": 51,
+        "wilson_low": 34.4
+      },
+      "candidate_wins": true,
+      "cost_bps": 12.0,
+      "range": [
+        3282,
+        4377
+      ],
+      "scenario": "neighbour stop_atr=1.75",
+      "symbols": [
+        "BTCUSDT",
+        "ETHUSDT"
+      ]
+    }
+  ],
+  "total": 12,
+  "verdict": "robust across perturbations",
+  "win_count": 11,
+  "win_rate": 91.7
+}

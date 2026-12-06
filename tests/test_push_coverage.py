@@ -81,10 +81,8 @@ class MarketStateNotifications(unittest.TestCase):
         self.tmp.close()
         self.db = self.tmp.name
         store.init(self.db)
-        engine._LAST_MARKET_SIG.clear()
 
     def tearDown(self):
-        engine._LAST_MARKET_SIG.clear()
         for suffix in ("", "-wal", "-shm"):
             try:
                 os.unlink(self.db + suffix)
@@ -134,7 +132,6 @@ class MarketStateNotifications(unittest.TestCase):
         alt = _payload(direction="short")
         engine.notify_market_state("BTCUSDT", alt, s, self.db)
         engine.notify_market_state("BTCUSDT", _payload(), s, self.db)
-        engine._LAST_MARKET_SIG.clear()  # simulate process restart
         engine.notify_market_state("BTCUSDT", alt, s, self.db)
         self.assertEqual(len(self._outbox()), 2)  # forward + back, no replay
 
@@ -144,7 +141,6 @@ class MarketStateNotifications(unittest.TestCase):
         alt = _payload(direction="short")
         engine.notify_market_state("BTCUSDT", alt, s, self.db)
         before = len(self._outbox())
-        engine._LAST_MARKET_SIG.clear()  # restart
         self.assertEqual(
             engine.notify_market_state("BTCUSDT", alt, s, self.db), [])
         self.assertEqual(len(self._outbox()), before)

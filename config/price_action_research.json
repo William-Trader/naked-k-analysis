@@ -1,0 +1,24 @@
+{
+  "version": "price-action-v1",
+  "risk_pct": 0.5,
+  "fee_bps_each_side": 5,
+  "slippage_bps_each_side": 1,
+  "stress_slippage_each_side": [5, 11],
+  "walk_forward": {
+    "training_days": 160,
+    "validation_days": 50,
+    "test_days": 60,
+    "minimum_training_trades": 30,
+    "minimum_validation_trades": 12,
+    "minimum_validation_each_symbol": 3
+  },
+  "profiles": [
+    {"id": "legacy", "label": "原价格行为", "setups": ["legacy"], "min_quality": 0, "stop_atr": 1.5, "reward_r": 2.0, "hold_hours": 12, "max_gap_atr": 0.55},
+    {"id": "structure", "label": "三类结构", "setups": ["pullback", "breakout", "failed_breakout"], "min_quality": 0, "stop_atr": 1.25, "reward_r": 1.8, "hold_hours": 12, "max_gap_atr": 0.55},
+    {"id": "pullback", "label": "趋势回踩", "setups": ["pullback"], "min_quality": 2, "stop_atr": 1.2, "reward_r": 2.0, "hold_hours": 16, "max_gap_atr": 0.45},
+    {"id": "acceptance", "label": "区间突破", "setups": ["breakout"], "min_quality": 2, "stop_atr": 1.5, "reward_r": 1.8, "hold_hours": 12, "max_gap_atr": 0.5},
+    {"id": "rejection", "label": "假突破回归", "setups": ["failed_breakout"], "min_quality": 2, "stop_atr": 1.05, "reward_r": 1.6, "hold_hours": 8, "max_gap_atr": 0.4},
+    {"id": "confirmed", "label": "结构高质量", "setups": ["pullback", "breakout", "failed_breakout"], "min_quality": 3, "stop_atr": 1.2, "reward_r": 1.8, "hold_hours": 16, "max_gap_atr": 0.45},
+    {"id": "short_hold", "label": "结构短持仓", "setups": ["pullback", "breakout", "failed_breakout"], "min_quality": 2, "stop_atr": 1.15, "reward_r": 1.6, "hold_hours": 6, "max_gap_atr": 0.4}
+  ]
+}

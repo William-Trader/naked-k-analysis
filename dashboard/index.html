@@ -3,55 +3,74 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PA Terminal · 价格行为 AI 交易面板</title>
+<title>价格行为终端 · PA Terminal</title>
 <link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/app/terminal.css">
+<link rel="stylesheet" href="/app/appearance.css">
 </head>
 <body>
 <div class="app">
   <header class="topbar">
     <div class="brand">
-      <div class="mark">PA</div>
-      <div class="brand-txt">
-        <b>价格行为终端</b>
-        <span>PRICE ACTION · AI TRADING DESK</span>
-      </div>
+      <div class="mark" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="brand-txt"><b>价格行为终端</b><span>PA TERMINAL</span></div>
     </div>
-
-    <div class="sym-rail" id="sym-rail"></div>
-    <button class="icon-btn" id="btn-universe" title="标的池">＋</button>
-
-    <div class="tf-rail" id="tf-rail"></div>
-
+    <div class="top-path">行情工作台</div>
     <div class="top-right">
       <div class="live" id="live"><i></i><span>连接中</span></div>
       <div class="clock" id="clock">--:--:--</div>
-      <button class="icon-btn" id="btn-settings" title="系统设置">⚙</button>
+      <button class="ghost-btn top-button decision-entry" id="btn-decision">决策雷达</button>
+      <button class="ghost-btn top-button" id="btn-research">研究验证</button>
+      <button class="ghost-btn top-button" id="btn-settings" aria-label="系统设置">⚙ <span>设置</span></button>
     </div>
   </header>
 
   <main class="workspace">
-    <section class="chart-pane">
+    <aside class="watch-pane" aria-label="自选标的">
+      <div class="watch-head"><b>自选标的</b><button class="icon-btn" id="btn-universe" title="管理标的池" aria-label="管理标的池">＋</button></div>
+      <div class="watch-cols"><span>交易对</span><span>收盘价 / 24h</span></div>
+      <div class="sym-rail" id="sym-rail"></div>
+      <div class="watch-foot"><b>分析配置</b><div id="watch-engine">读取中…</div></div>
+    </aside>
+    <section class="chart-pane" aria-label="K 线图表">
       <div class="chart-head">
         <div class="instrument">
-          <h1 id="sym-title">BTC/USDT</h1>
-          <span class="market-tag" id="market-tag">加密货币</span>
+          <div class="instrument-icon" id="symbol-icon" aria-hidden="true">B</div>
+          <div><h1 id="sym-title">BTC/USDT</h1><span class="market-tag" id="market-tag">加密货币</span></div>
         </div>
-        <div class="quote">
-          <b id="last-price">—</b>
-          <i id="last-chg">—</i>
-        </div>
-        <div class="chart-flags" id="chart-flags">
-          <label><input type="checkbox" data-layer="structure" checked><span>结构</span></label>
-          <label><input type="checkbox" data-layer="patterns" checked><span>形态</span></label>
-          <label><input type="checkbox" data-layer="zones" checked><span>供需</span></label>
-          <label><input type="checkbox" data-layer="plan" checked><span>计划</span></label>
+        <div class="quote" aria-label="所选图表周期的最新收盘价">
+          <span class="quote-label">最新收盘</span><b id="last-price">—</b><i id="last-chg" title="24 小时收盘对收盘">—</i>
         </div>
         <div class="chart-tools">
-          <button class="ghost-btn" id="btn-refit">适配</button>
           <button class="ghost-btn" id="btn-reanalyze">重新分析</button>
         </div>
       </div>
-
+      <div class="chart-toolbar">
+        <div class="tf-rail" id="tf-rail" aria-label="图表周期"></div>
+        <div class="chart-flags" id="chart-flags" aria-label="图层">
+          <label><input type="checkbox" data-layer="structure" checked><span>结构</span></label>
+          <label><input type="checkbox" data-layer="patterns" checked><span>形态</span></label>
+          <label><input type="checkbox" data-layer="pa" checked><span>事件</span></label>
+          <label><input type="checkbox" data-layer="zones" checked><span>供需</span></label>
+          <label><input type="checkbox" data-layer="plan" checked><span>计划</span></label>
+          <label><input type="checkbox" data-layer="ema" checked><span>均线</span></label>
+          <label><input type="checkbox" data-layer="volume" checked><span>量</span></label>
+        </div>
+        <div class="view-tools">
+          <button class="icon-btn" id="btn-refit" title="适配范围" aria-label="适配范围">↔</button>
+          <button class="icon-btn" id="btn-snapshot" title="导出当前图表" aria-label="导出当前图表">↓</button>
+          <button class="icon-btn" id="btn-expand" title="展开图表" aria-label="展开图表" aria-pressed="false">⛶</button>
+        </div>
+      </div>
+      <div class="workstation-tools" aria-label="图表工作台">
+        <select id="chart-style" aria-label="图形"><option value="candle">蜡烛线</option><option value="hollow">空心线</option><option value="line">收盘线</option></select>
+        <select id="chart-scale" aria-label="价格刻度"><option value="normal">线性</option><option value="log">对数</option><option value="percent">涨跌 %</option></select>
+        <select id="chart-indicator" aria-label="指标窗格"><option value="">指标</option><option value="rsi">RSI</option><option value="macd">MACD</option><option value="atr">ATR %</option></select>
+        <select id="chart-compare" aria-label="同步对照周期"><option value="">对照</option></select>
+        <button class="ghost-btn" id="chart-history" title="加载更早的 Binance K 线">历史</button>
+        <button class="ghost-btn" id="replay-toggle" aria-pressed="false">回放</button>
+      </div>
+      <div class="chart-stage" id="chart-stage">
       <div class="chart-wrap" id="chart-wrap">
         <div id="chart"></div>
         <canvas id="overlay"></canvas>
@@ -85,6 +104,21 @@
         <div class="chart-empty" id="chart-empty" hidden>数据加载中…</div>
       </div>
 
+        <section class="subchart" id="compare-pane" hidden aria-label="同步对照">
+          <div id="compare-chart"></div><div class="subchart-key" id="compare-label"></div>
+        </section>
+        <section class="subchart" id="indicator-pane" hidden aria-label="技术指标">
+          <div id="indicator-chart"></div><div class="subchart-key" id="indicator-label"></div>
+        </section>
+      </div>
+      <div class="replay-controls" id="replay-controls" hidden>
+        <button class="ghost-btn" id="replay-back" title="上一根" aria-label="上一根">‹</button>
+        <button class="ghost-btn" id="replay-play">播放</button>
+        <button class="ghost-btn" id="replay-next" title="下一根" aria-label="下一根">›</button>
+        <input type="range" id="replay-range" aria-label="回放时点">
+        <input type="datetime-local" id="replay-date" aria-label="输入回放时间 UTC" title="UTC">
+        <span id="replay-status" role="status"></span>
+      </div>
       <div class="chart-foot">
         <div class="legend">
           <span><i class="dot up"></i>EMA20</span>
@@ -98,8 +132,15 @@
 
     <aside class="side-pane">
       <div class="side-head">
-        <div class="side-title">分析面板</div>
+        <div class="side-title">价格行为</div>
         <div class="side-sub" id="side-sub">4H + 15M 联合</div>
+      </div>
+      <div class="inspector-nav" id="inspector-nav" aria-label="分析面板">
+        <button data-panel="verdict" aria-pressed="true">研判</button>
+        <button data-panel="structure" aria-pressed="false">结构</button>
+        <button data-panel="events" aria-pressed="false">标注</button>
+        <button data-panel="plans" aria-pressed="false">计划</button>
+        <button data-panel="system" aria-pressed="false">数据</button>
       </div>
       <div class="side-scroll" id="side-scroll">
         <div class="skeleton-card">正在建立分析…</div>
@@ -107,7 +148,7 @@
     </aside>
   </main>
 
-  <div class="toast" id="toast" hidden></div>
+  <div class="toast" id="toast" role="status" hidden></div>
 
   <footer class="statusbar">
     <span id="st-engine">引擎 —</span>
@@ -119,30 +160,39 @@
   </footer>
 </div>
 
-<div class="modal" id="settings-modal" hidden>
+<div class="modal" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
   <div class="modal-mask" data-close></div>
   <div class="modal-card wide">
     <div class="modal-head">
-      <div><b>系统设置</b><span>标的池 / 分析周期 / 自动化 / 参数库</span></div>
+      <div><b id="settings-title" tabindex="-1">系统设置</b><span>修改后保存，应用到本机终端</span></div>
       <button class="icon-btn" data-close>✕</button>
     </div>
-    <div class="modal-body" id="settings-body"></div>
+
+    <div class="settings-layout">
+      <nav id="settings-nav" aria-label="设置分类">
+        <button data-settings-tab="display">外观</button><button data-settings-tab="market">市场</button><button data-settings-tab="analysis">分析周期</button>
+        <button data-settings-tab="auto">引擎与 QQ</button><button data-settings-tab="decision">决策雷达</button><button data-settings-tab="model">模型连接</button>
+        <button data-settings-tab="params">标的参数</button><button data-settings-tab="research">研究模式</button>
+      </nav>
+      <div class="modal-body" id="settings-body"></div>
+    </div>
     <div class="modal-foot">
       <button class="ghost-btn" data-close>关闭</button>
+      <span class="settings-status" id="settings-status" role="status"></span>
       <button class="primary-btn" id="btn-save-settings">保存并应用</button>
     </div>
   </div>
 </div>
 
-<div class="modal" id="universe-modal" hidden>
+<div class="modal" id="universe-modal" role="dialog" aria-modal="true" aria-labelledby="universe-title" hidden>
   <div class="modal-mask" data-close></div>
   <div class="modal-card">
     <div class="modal-head">
-      <div><b>选择标的</b><span>默认 BTC / ETH；其他标的按需接入</span></div>
+      <div><b id="universe-title">选择标的</b><span>加密、商品、指数与国内期货</span></div>
       <button class="icon-btn" data-close>✕</button>
     </div>
     <div class="modal-body">
-      <input class="search" id="universe-search" placeholder="搜索代码 / 名称 / 市场">
+      <input class="search" aria-label="搜索标的" id="universe-search" placeholder="搜索代码 / 名称 / 市场">
       <div class="universe-list" id="universe-list"></div>
     </div>
     <div class="modal-foot">
@@ -153,6 +203,30 @@
   </div>
 </div>
 
+<dialog id="decision-dialog" class="research-dialog decision-dialog" aria-labelledby="decision-title">
+  <div class="modal-head"><div><b id="decision-title">决策雷达</b><span>市场事件、模型证据与模拟执行复核</span></div>
+    <button class="icon-btn" aria-label="关闭决策雷达" id="close-decision">×</button>
+  </div>
+  <nav class="research-nav" aria-label="雷达视图">
+    <button id="decision-live" aria-pressed="true">事件流</button>
+    <button id="decision-study" aria-pressed="false">分钟验证</button>
+    <button id="decision-risk" aria-pressed="false">风险测算</button>
+    <button id="decision-execution" aria-pressed="false">成交复核</button>
+    <button id="decision-config">设置</button>
+  </nav>
+  <div class="research-body" id="decision-body"></div>
+</dialog>
+<dialog id="research-dialog" class="research-dialog" aria-labelledby="research-title">
+  <div class="modal-head"><div><b id="research-title">价格行为研究</b><span>滚动回测、趋势审计和前瞻记录</span></div>
+    <button class="icon-btn" aria-label="关闭研究验证" id="btn-close-research">×</button></div>
+  <nav class="research-nav" id="research-nav" aria-label="研究分类">
+    <button data-research-tab="strategy">策略工作台</button>
+    <button data-research-tab="walk">滚动回测</button>
+    <button data-research-tab="trend">走势审计</button>
+    <button data-research-tab="shadow">影子记录</button>
+  </nav>
+  <div class="research-body" id="research-body"></div>
+</dialog>
 <script src="/vendor/lwc.js"></script>
 <script type="module" src="/app/main.js"></script>
 </body>

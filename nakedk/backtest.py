@@ -79,7 +79,9 @@ def _sharpe(returns: list):
     return None if sd == 0 else mu / sd
 
 
-_PATH_TS_CACHE: dict = {}
+_PATH_TS_CACHE = (None, ())
+_HOUR = 3_600_000
+_SIGNAL_BAR = 4 * _HOUR
 
 
 def _path_slice(path_ks, start_ts: int, end_ts: int):
@@ -89,12 +91,11 @@ def _path_slice(path_ks, start_ts: int, end_ts: int):
     scan for every simulated trade. Semantics are identical.
     """
     import bisect
-    key = id(path_ks)
-    ts = _PATH_TS_CACHE.get(key)
-    if ts is None or len(ts) != len(path_ks):
-        ts = [int(k[0]) for k in path_ks]
-        _PATH_TS_CACHE.clear()
-        _PATH_TS_CACHE[key] = ts
+    global _PATH_TS_CACHE
+    cached, ts = _PATH_TS_CACHE
+    if cached is not path_ks or len(ts) != len(path_ks):
+        ts = tuple(int(k[0]) for k in path_ks)
+        _PATH_TS_CACHE = (path_ks, ts)
     lo = bisect.bisect_right(ts, start_ts)
     hi = bisect.bisect_right(ts, end_ts)
     return path_ks[lo:hi]
@@ -154,7 +155,7 @@ def _regime_of(f: dict) -> str:
 def _simulate(ks, lo: int, hi: int, horizon: int, cost_bps: float, path_ks=None,
               gate=None, tag_setups: bool = False, params=None, feats=None,
               slippage_bps: float = 0.0, funding_bps: float = 0.0,
-              mask: dict | None = None) -> list:
+              mask: dict | None = None, *, legacy_path=False) -> list:
     """Simulate the deterministic stance over a bar range.
 
     Cost model (all in basis points, 1 bp = 0.01%):
@@ -212,33 +213,40 @@ def _simulate(ks, lo: int, hi: int, horizon: int, cost_bps: float, path_ks=None,
         entry = float(ks[i][4])
         exit_ = float(ks[i + horizon][4])
         stop, target = s.get("stop"), s.get("target")
-        gross = None
         hit_stop = hit_target = False
-        if path_ks and stop and target:
-            bars = _path_slice(path_ks, int(ks[i][0]),
-                               int(ks[i + horizon][0]))
+        fill = None
+        path_coverage = None
+        if path_ks is not None and stop and target:
+            start = int(ks[i][0])
+            end = int(ks[i + horizon][0])
+            if legacy_path:
+                bars = _path_slice(path_ks, start, end)
+            else:
+                # Open timestamps: start at the signal's close. The final
+                # admissible hourly bar must itself close by the exit.
+                start += _SIGNAL_BAR
+                end += _SIGNAL_BAR
+                bars = _path_slice(path_ks, start - 1, end - _HOUR)
+                expected = max(1, (end - start) // _HOUR)
+                present = {int(row[0]) for row in bars if (int(row[0]) - start) % _HOUR == 0}
+                path_coverage = round(len(present) / expected, 3)
             for k in bars:
-                high, low = float(k[2]), float(k[3])
-                if s["direction"] == "long":
-                    if low <= stop:
-                        hit_stop = True
-                        break
-                    if high >= target:
-                        hit_target = True
-                        break
-                else:
-                    if high >= stop:
-                        hit_stop = True
-                        break
-                    if low <= target:
-                        hit_target = True
-                        break
-        if hit_stop:
-            gross = (stop - entry) / entry * 100.0 if s["direction"] == "long" \
-                else (entry - stop) / entry * 100.0
-        elif hit_target:
-            gross = (target - entry) / entry * 100.0 if s["direction"] == "long" \
-                else (entry - target) / entry * 100.0
+                opening, high, low = map(float, k[1:4])
+                long = s["direction"] == "long"
+                stop_gap = opening <= stop if long else opening >= stop
+                stop_hit = low <= stop if long else high >= stop
+                target_hit = high >= target if long else low <= target
+                # Stop wins an ambiguous range. A stop through a gap cannot
+                # assume the signal price was available at the next open.
+                if stop_hit:
+                    fill, hit_stop = (opening if stop_gap and not legacy_path else stop), True
+                    break
+                if target_hit:
+                    fill, hit_target = target, True
+                    break
+        exit_ = exit_ if fill is None else fill
+        if legacy_path and fill is not None:
+            gross = ((exit_ - entry) if s["direction"] == "long" else (entry - exit_)) / entry * 100.0
         else:
             raw = (exit_ / entry - 1.0) * 100.0
             gross = raw if s["direction"] == "long" else -raw
@@ -250,6 +258,9 @@ def _simulate(ks, lo: int, hi: int, horizon: int, cost_bps: float, path_ks=None,
             "signed_ret": round(net, 3), "hit": net > 0,
             "hit_stop": hit_stop, "hit_target": hit_target,
             "setup": setup,
+            **({} if legacy_path else {"path_coverage": path_coverage,
+                                       "entry_ts": int(ks[i][0]) + _SIGNAL_BAR,
+                                       "exit_price": exit_}),
         })
     return trades
 
@@ -327,7 +338,7 @@ def optimize(symbols, days: int = 365, folds: int = 8,
     return out
 
 
-def _stats(trades: list) -> dict:
+def _stats(trades: list, *, legacy_path=False) -> dict:
     equity, value = [], 1.0
     for t in trades:
         value *= 1.0 + t["signed_ret"] / 100.0
@@ -343,6 +354,7 @@ def _stats(trades: list) -> dict:
         }
 
     sharpe = _sharpe([t["signed_ret"] for t in trades]) if trades else None
+    coverage = [trade["path_coverage"] for trade in trades if trade.get("path_coverage") is not None]
     return {
         "trades": len(trades),
         "hit_rate": (round(100.0 * sum(1 for t in trades if t["hit"]) / len(trades), 1)
@@ -350,7 +362,9 @@ def _stats(trades: list) -> dict:
         "avg_ret": (round(sum(t["signed_ret"] for t in trades) / len(trades), 3)
                     if trades else None),
         "cum_return": round((equity[-1] - 1.0) * 100.0, 2) if equity else None,
-        "max_drawdown": round(_max_drawdown(equity), 2) if equity else None,
+        "max_drawdown": round(_max_drawdown(equity if legacy_path else [1.0, *equity]), 2) if equity else None,
+        **({"intrabar_complete_pct": round(100 * sum(x == 1 for x in coverage) / len(coverage), 1)
+            if coverage else None} if not legacy_path else {}),
         "sharpe_per_trade": round(sharpe, 3) if sharpe is not None else None,
         "stop_rate": (round(100.0 * sum(1 for t in trades if t["hit_stop"]) / len(trades), 1)
                       if trades else None),

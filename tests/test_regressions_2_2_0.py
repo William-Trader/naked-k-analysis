@@ -167,15 +167,15 @@ class B8OutboxReliability(unittest.TestCase):
 
 
 class B9PriceBasis(unittest.TestCase):
-    def test_summary_uses_interval_specific_bar_count(self):
-        ks = [[i * 3600_000, 100.0, 101.0, 99.0, 100.0, 1.0]
-              for i in range(500)]
-        ks[-1][2] = 101.0
-        ks[-50][2] = 150.0  # inside the last 96 (15m/24h), outside last 6 (4h/24h)
-        a = _summary_24h(ks, 100.0, "15m")
-        b = _summary_24h(ks, 100.0, "4h")
-        self.assertEqual(a["high24h"], 150.0)
-        self.assertEqual(b["high24h"], 101.0)
+    def test_summary_uses_real_timestamps_and_closed_price(self):
+        for interval, step, window in (("15m", 900_000, 96), ("4h", 14_400_000, 6)):
+            ks = [[i * step, 100.0, 101.0, 99.0, 100.0, 1.0] for i in range(500)]
+            ks[-window - 1][2:5] = [150.0, 99.0, 100.0]
+            ks[-1][2:5] = [102.0, 98.0, 102.0]
+            output = _summary_24h(ks, 999.0, interval)
+            self.assertEqual(output["high24h"], 102)
+            self.assertEqual(output["change24h"], 2)
+            self.assertEqual(output["end_at"] - output["start_at"], 86_400_000)
 
     def test_num_preserves_real_zero(self):
         self.assertEqual(_num({"pos20": 0.0}, "pos20", 0.5, 3), 0.0)

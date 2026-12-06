@@ -1,54 +1,72 @@
-const TOKEN = new URLSearchParams(location.search).get('token') || localStorage.getItem('nk_token') || '';
-if (TOKEN) localStorage.setItem('nk_token', TOKEN);
+const initial = new URL(location.href);
+let token = initial.searchParams.get('token') || '';
+try {
+  token ||= sessionStorage.getItem('nk_token') || localStorage.getItem('nk_token') || '';
+  if (token) {
+    sessionStorage.setItem('nk_token', token);
+    localStorage.removeItem('nk_token');
+  }
+} catch (_) { /* Storage can be disabled. */ }
+if (initial.searchParams.has('token')) {
+  initial.searchParams.delete('token');
+  history.replaceState(null, '', initial);
+}
 
 function qs(params) {
-  const p = new URLSearchParams();
-  Object.entries(params || {}).forEach(([k, v]) => {
-    if (v !== undefined && v !== null && v !== '') p.set(k, v);
+  const query = new URLSearchParams();
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') query.set(key, value);
   });
-  if (TOKEN) p.set('token', TOKEN);
-  const s = p.toString();
-  return s ? '?' + s : '';
+  return query.size ? '?' + query.toString() : '';
 }
 
-export async function get(path, params) {
-  const r = await fetch(path + qs(params), { headers: { Accept: 'application/json' } });
-  if (!r.ok) throw new Error(path + ' HTTP ' + r.status);
-  return r.json();
+async function request(path, options = {}) {
+  const headers = { Accept: 'application/json' };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  if (options.body) headers['Content-Type'] = 'application/json';
+  const response = await fetch(path, { ...options, headers });
+  if (!response.ok) throw new Error(path + ' HTTP ' + response.status);
+  return response.json();
 }
 
-export async function post(path, body) {
-  const r = await fetch(path + qs({}), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify(body || {})
-  });
-  if (!r.ok) throw new Error(path + ' HTTP ' + r.status);
-  return r.json();
+export function get(path, params) {
+  return request(path + qs(params));
+}
+
+export function post(path, body) {
+  return request(path, { method: 'POST', body: JSON.stringify(body || {}) });
 }
 
 export function connect(onEvent, onState) {
-  let es = null;
+  let stream;
+  let retry;
   let tries = 0;
+  let stopped = false;
+  const events = ['symbol', 'plan', 'settings', 'llm'];
   function open() {
+    if (stopped) return;
     try {
-      es = new EventSource('/api/stream' + qs({}));
-    } catch (e) {
-      onState && onState(false);
+      stream = new EventSource('/api/stream' + qs({ token }));
+    } catch (_) {
+      onState(false);
       return;
     }
-    es.addEventListener('hello', () => { tries = 0; onState && onState(true); });
-    es.addEventListener('symbol', e => onEvent && onEvent('symbol', JSON.parse(e.data)));
-    es.addEventListener('plan', e => onEvent && onEvent('plan', JSON.parse(e.data)));
-    es.addEventListener('settings', e => onEvent && onEvent('settings', JSON.parse(e.data)));
-    es.addEventListener('llm', e => onEvent && onEvent('llm', JSON.parse(e.data)));
-    es.onerror = () => {
-      onState && onState(false);
-      es.close();
-      tries += 1;
-      setTimeout(open, Math.min(15000, 1500 * tries));
+    stream.addEventListener('hello', () => { tries = 0; onState(true); });
+    events.forEach(event => stream.addEventListener(event, message => {
+      try { onEvent(event, JSON.parse(message.data)); } catch (error) { console.error(error); }
+    }));
+    stream.onerror = () => {
+      stream.close();
+      if (stopped) return;
+      onState(false);
+      const delay = Math.min(20_000, 1000 * 2 ** Math.min(++tries, 5));
+      retry = setTimeout(open, delay + Math.random() * 400);
     };
   }
   open();
-  return () => es && es.close();
+  return () => {
+    stopped = true;
+    clearTimeout(retry);
+    stream?.close();
+  };
 }

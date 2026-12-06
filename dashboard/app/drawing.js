@@ -1,5 +1,6 @@
 /* PA Terminal drawing layer: core TradingView-style tools on the canvas overlay. */
 import { get, post } from './api.js';
+import { palette } from './appearance.js';
 
 const CN = {
   cursor: '光标', select: '选择', trend: '趋势线', ray: '射线', hline: '水平线',
@@ -8,11 +9,11 @@ const CN = {
 };
 
 export function createDrawings(opts) {
-  const { chart, series, overlay, wrap, ctx, toX, toY, rightEdge, redraw, getBars } = opts;
+  const { chart, getSeries, overlay, wrap, ctx, toX, toY, rightEdge, redraw, getBars, isReadOnly } = opts;
   const state = {
     tool: 'cursor', color: '#e0b968', width: 1.6, magnet: true, locked: false,
     drawings: [], selected: null, draft: null, drag: null, brush: [],
-    undo: [], redo: [], symbol: null, interval: null, saveTimer: null, loaded: false
+    undo: [], redo: [], symbol: null, interval: null, loaded: false
   };
 
   function setPointer() {
@@ -78,30 +79,53 @@ export function createDrawings(opts) {
     redraw();
   }
 
+  const pending = new Map();
+  const writes = new Map();
+  let loadVersion = 0;
+
+  function flush(key) {
+    const job = pending.get(key);
+    if (!job) return writes.get(key) || Promise.resolve();
+    clearTimeout(job.timer);
+    pending.delete(key);
+    const write = (writes.get(key) || Promise.resolve())
+      .then(() => post('/api/drawings', job.body))
+      .catch(error => console.error('drawing save', error))
+      .finally(() => { if (writes.get(key) === write) writes.delete(key); });
+    writes.set(key, write);
+    return write;
+  }
+
   function save() {
-    clearTimeout(state.saveTimer);
-    state.saveTimer = setTimeout(async () => {
-      if (!state.symbol || !state.interval) return;
-      try {
-        await post('/api/drawings', {
-          symbol: state.symbol, interval: state.interval, lines: state.drawings
-        });
-      } catch (e) { console.error('drawing save', e); }
-    }, 500);
+    if (!state.loaded || !state.symbol || !state.interval) return;
+    const key = state.symbol + '|' + state.interval;
+    clearTimeout(pending.get(key)?.timer);
+    pending.set(key, {
+      timer: setTimeout(() => flush(key), 500),
+      body: { symbol: state.symbol, interval: state.interval,
+        lines: JSON.parse(JSON.stringify(state.drawings)) }
+    });
   }
 
   async function load(symbol, interval) {
+    const version = ++loadVersion;
     state.symbol = symbol;
     state.interval = interval;
     state.loaded = false;
     state.drawings = [];
-    state.selected = null;
-    try {
-      const r = await get('/api/drawings', { symbol, interval });
-      state.drawings = Array.isArray(r.lines) ? r.lines : [];
-    } catch (e) { state.drawings = []; }
-    state.loaded = true;
+    state.undo = [];
+    state.redo = [];
+    state.selected = state.draft = state.drag = null;
+    state.brush = [];
     redraw();
+    try {
+      await flush(symbol + '|' + interval);
+      const result = await get('/api/drawings', { symbol, interval });
+      if (version !== loadVersion) return;
+      state.drawings = Array.isArray(result.lines) ? result.lines : [];
+      state.loaded = true;
+      redraw();
+    } catch (error) { console.error('drawing load', error); }
   }
 
   function setSymbol(symbol, interval) {
@@ -115,7 +139,7 @@ export function createDrawings(opts) {
     const r = overlay.getBoundingClientRect();
     const x = ev.clientX - r.left, y = ev.clientY - r.top;
     let t = chart.timeScale().coordinateToTime(x);
-    let p = series.coordinateToPrice(y);
+    let p = getSeries().coordinateToPrice(y);
     const bs = bars();
     if (bs.length) {
       if (t == null) {
@@ -132,7 +156,7 @@ export function createDrawings(opts) {
         let best = null, bd = 1e9;
         for (const b of bs.slice(-160)) {
           for (const v of [b.h, b.l, b.c]) {
-            const by = series.priceToCoordinate(v);
+            const by = getSeries().priceToCoordinate(v);
             if (by == null) continue;
             const d = Math.abs(by - y);
             if (d < bd && d < 10) { bd = d; best = v; }
@@ -185,7 +209,7 @@ export function createDrawings(opts) {
   }
 
   function onDown(ev) {
-    if (state.locked) return;
+    if (!state.loaded || state.locked) return;
     const pt = pointAt(ev);
     if (pt.t == null || pt.p == null) return;
     const p = { t: pt.t, p: pt.p };
@@ -376,7 +400,7 @@ export function createDrawings(opts) {
     const w = c.measureText(text).width + 8, h = 15;
     let bx = Math.max(2, Math.min(wrap.clientWidth - w - 2, x - w));
     let by = Math.max(1, Math.min(wrap.clientHeight - h - 1, y - 7));
-    c.fillStyle = 'rgba(9,14,21,.88)'; c.fillRect(bx, by, w, h);
+    c.fillStyle = palette().tag; c.fillRect(bx, by, w, h);
     c.strokeStyle = color; c.globalAlpha = .55; c.strokeRect(bx + .5, by + .5, w - 1, h - 1);
     c.globalAlpha = 1; c.fillStyle = color; c.textAlign = 'left'; c.textBaseline = 'middle';
     c.fillText(text, bx + 4, by + h / 2 + .5);
@@ -398,7 +422,7 @@ export function createDrawings(opts) {
     overlay.addEventListener('pointerup', onUp);
     overlay.addEventListener('pointerleave', onUp);
     window.addEventListener('keydown', e => {
-      if (e.target.matches('input,textarea,select')) return;
+      if (isReadOnly?.() || e.target.matches('input,textarea,select')) return;
       if (e.key === 'Escape') { state.draft = null; state.drag = null; setTool('cursor'); redraw(); }
       if ((e.key === 'Delete' || e.key === 'Backspace') && state.selected) {
         snapshot();

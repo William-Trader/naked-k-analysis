@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 
-INTERVAL_MS = {"1m": 60_000, "5m": 300_000, "15m": 900_000,
+INTERVAL_MS = {"1m": 60_000, "5m": 300_000, "15m": 900_000, "30m": 1_800_000,
                "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}
 
 
@@ -20,7 +20,7 @@ def closed_bars(ks, interval: str = "4h", now_ms=None):
         return list(ks)
     now = int(now_ms if now_ms is not None else time.time() * 1000)
     out = [k for k in ks if int(k[0]) + step <= now]
-    return out or list(ks)
+    return out
 
 
 def _atr(highs, lows, closes, n: int = 14) -> float:

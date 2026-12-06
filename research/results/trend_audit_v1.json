@@ -1,0 +1,709 @@
+{
+  "cost_bps": 12,
+  "cost_stress_mean_net_pct": {
+    "ema_align": {
+      "12": -0.1252,
+      "20": -0.2052,
+      "32": -0.3252
+    },
+    "legacy_trend": {
+      "12": -0.1416,
+      "20": -0.2216,
+      "32": -0.3416
+    },
+    "persistence": {
+      "12": -0.141,
+      "20": -0.221,
+      "32": -0.341
+    },
+    "stance": {
+      "12": 0.0336,
+      "20": -0.0464,
+      "32": -0.1664
+    },
+    "symmetric_65": {
+      "12": -0.1391,
+      "20": -0.2191,
+      "32": -0.3391
+    }
+  },
+  "forward": {
+    "manifest": {
+      "ends_before_ms": 1796486400000,
+      "files": {
+        "BTCUSDT_1h.json.gz": {
+          "rows": 562,
+          "sha256": "e5d66ad2c83c0f0a2db6631bba1d2dad60e80e885d434534bde90334414fdddf"
+        },
+        "BTCUSDT_4h.json.gz": {
+          "rows": 141,
+          "sha256": "cd4bca5c48eee01c38204a824fea1d2bbbd15440bd80291ab84acd8ea228675a"
+        },
+        "ETHUSDT_1h.json.gz": {
+          "rows": 562,
+          "sha256": "f5b29a6aa95922ebad1ccac135440507fc75469e40a2107878b50e8f406d4b49"
+        },
+        "ETHUSDT_4h.json.gz": {
+          "rows": 141,
+          "sha256": "b2b1437b525e61e458a90310f82cd84aa642dbfbec8e2b2a6704672bacd40075"
+        }
+      },
+      "source": "https://data-api.binance.vision/api/v3/klines",
+      "starts": {
+        "BTCUSDT": 1794456000000,
+        "ETHUSDT": 1794456000000
+      }
+    },
+    "note": "Post-snapshot data. Fixed candidate; small sample, no promotion.",
+    "opportunities": 280,
+    "scores": {
+      "ema_align": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 50.0,
+        "call_coverage": {
+          "long": 0,
+          "short": 221
+        },
+        "coverage_pct": 78.93,
+        "direction_accuracy_pct": 56.11,
+        "direction_n": 221,
+        "flat_exits": 0,
+        "mean_net_pct": 0.2719,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 52.04,
+        "opportunities": 280,
+        "trades": 221
+      },
+      "legacy_trend": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 49.05,
+        "call_coverage": {
+          "long": 9,
+          "short": 152
+        },
+        "coverage_pct": 57.5,
+        "direction_accuracy_pct": 56.52,
+        "direction_n": 161,
+        "flat_exits": 0,
+        "mean_net_pct": 0.2408,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 52.17,
+        "opportunities": 280,
+        "trades": 161
+      },
+      "persistence": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 43.45,
+        "call_coverage": {
+          "long": 123,
+          "short": 157
+        },
+        "coverage_pct": 100.0,
+        "direction_accuracy_pct": 44.29,
+        "direction_n": 280,
+        "flat_exits": 0,
+        "mean_net_pct": -0.191,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 41.07,
+        "opportunities": 280,
+        "trades": 280
+      },
+      "stance": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 50.0,
+        "call_coverage": {
+          "long": 0,
+          "short": 30
+        },
+        "coverage_pct": 10.71,
+        "direction_accuracy_pct": 50.0,
+        "direction_n": 30,
+        "flat_exits": 0,
+        "mean_net_pct": -0.0072,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 46.67,
+        "opportunities": 280,
+        "trades": 30
+      },
+      "symmetric_65": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 49.58,
+        "call_coverage": {
+          "long": 8,
+          "short": 153
+        },
+        "coverage_pct": 57.5,
+        "direction_accuracy_pct": 57.14,
+        "direction_n": 161,
+        "flat_exits": 0,
+        "mean_net_pct": 0.3238,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 53.42,
+        "opportunities": 280,
+        "trades": 161
+      }
+    }
+  },
+  "horizon": "4h",
+  "selection": {
+    "candidate": "symmetric_65",
+    "eligible": [
+      "symmetric_trend",
+      "symmetric_55",
+      "symmetric_65",
+      "symmetric_confirmed",
+      "stance_continuation"
+    ],
+    "passes_promotion": false,
+    "train": {
+      "stance_continuation": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 48.84,
+        "call_coverage": {
+          "long": 86,
+          "short": 193
+        },
+        "coverage_pct": 6.68,
+        "direction_accuracy_pct": 49.46,
+        "direction_n": 279,
+        "flat_exits": 0,
+        "mean_net_pct": -0.2948,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 43.01,
+        "opportunities": 4178,
+        "trades": 279
+      },
+      "stance_quality": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 57.41,
+        "call_coverage": {
+          "long": 42,
+          "short": 66
+        },
+        "coverage_pct": 2.58,
+        "direction_accuracy_pct": 57.41,
+        "direction_n": 108,
+        "flat_exits": 0,
+        "mean_net_pct": 0.0202,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 51.85,
+        "opportunities": 4178,
+        "trades": 108
+      },
+      "stance_v22": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 48.19,
+        "call_coverage": {
+          "long": 30,
+          "short": 128
+        },
+        "coverage_pct": 3.78,
+        "direction_accuracy_pct": 49.37,
+        "direction_n": 158,
+        "flat_exits": 0,
+        "mean_net_pct": -0.3348,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 44.94,
+        "opportunities": 4178,
+        "trades": 158
+      },
+      "symmetric_55": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 47.71,
+        "call_coverage": {
+          "long": 1500,
+          "short": 1592
+        },
+        "coverage_pct": 74.01,
+        "direction_accuracy_pct": 47.72,
+        "direction_n": 3091,
+        "flat_exits": 1,
+        "mean_net_pct": -0.1335,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 41.79,
+        "opportunities": 4178,
+        "trades": 3092
+      },
+      "symmetric_65": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 48.36,
+        "call_coverage": {
+          "long": 917,
+          "short": 1049
+        },
+        "coverage_pct": 47.06,
+        "direction_accuracy_pct": 48.3,
+        "direction_n": 1965,
+        "flat_exits": 1,
+        "mean_net_pct": -0.1237,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 42.17,
+        "opportunities": 4178,
+        "trades": 1966
+      },
+      "symmetric_confirmed": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 48.46,
+        "call_coverage": {
+          "long": 74,
+          "short": 186
+        },
+        "coverage_pct": 6.22,
+        "direction_accuracy_pct": 48.46,
+        "direction_n": 260,
+        "flat_exits": 0,
+        "mean_net_pct": -0.2572,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 41.54,
+        "opportunities": 4178,
+        "trades": 260
+      },
+      "symmetric_trend": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 48.21,
+        "call_coverage": {
+          "long": 1121,
+          "short": 1258
+        },
+        "coverage_pct": 56.94,
+        "direction_accuracy_pct": 48.19,
+        "direction_n": 2378,
+        "flat_exits": 1,
+        "mean_net_pct": -0.1181,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 42.33,
+        "opportunities": 4178,
+        "trades": 2379
+      }
+    },
+    "validation": {
+      "stance_continuation": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 45.67,
+        "call_coverage": {
+          "long": 48,
+          "short": 63
+        },
+        "coverage_pct": 5.31,
+        "direction_accuracy_pct": 45.05,
+        "direction_n": 111,
+        "flat_exits": 0,
+        "mean_net_pct": -0.1708,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 39.64,
+        "opportunities": 2090,
+        "trades": 111
+      },
+      "stance_quality": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 46.32,
+        "call_coverage": {
+          "long": 22,
+          "short": 17
+        },
+        "coverage_pct": 1.87,
+        "direction_accuracy_pct": 46.15,
+        "direction_n": 39,
+        "flat_exits": 0,
+        "mean_net_pct": -0.114,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 41.03,
+        "opportunities": 2090,
+        "trades": 39
+      },
+      "stance_v22": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 46.64,
+        "call_coverage": {
+          "long": 22,
+          "short": 23
+        },
+        "coverage_pct": 2.15,
+        "direction_accuracy_pct": 46.67,
+        "direction_n": 45,
+        "flat_exits": 0,
+        "mean_net_pct": -0.2173,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 44.44,
+        "opportunities": 2090,
+        "trades": 45
+      },
+      "symmetric_55": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 47.59,
+        "call_coverage": {
+          "long": 686,
+          "short": 819
+        },
+        "coverage_pct": 72.01,
+        "direction_accuracy_pct": 47.64,
+        "direction_n": 1505,
+        "flat_exits": 0,
+        "mean_net_pct": -0.1278,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 40.86,
+        "opportunities": 2090,
+        "trades": 1505
+      },
+      "symmetric_65": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 48.7,
+        "call_coverage": {
+          "long": 417,
+          "short": 489
+        },
+        "coverage_pct": 43.35,
+        "direction_accuracy_pct": 48.79,
+        "direction_n": 906,
+        "flat_exits": 0,
+        "mean_net_pct": -0.1133,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 42.05,
+        "opportunities": 2090,
+        "trades": 906
+      },
+      "symmetric_confirmed": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 47.14,
+        "call_coverage": {
+          "long": 41,
+          "short": 63
+        },
+        "coverage_pct": 4.98,
+        "direction_accuracy_pct": 46.15,
+        "direction_n": 104,
+        "flat_exits": 0,
+        "mean_net_pct": -0.1531,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 39.42,
+        "opportunities": 2090,
+        "trades": 104
+      },
+      "symmetric_trend": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 47.74,
+        "call_coverage": {
+          "long": 507,
+          "short": 600
+        },
+        "coverage_pct": 52.97,
+        "direction_accuracy_pct": 47.88,
+        "direction_n": 1107,
+        "flat_exits": 0,
+        "mean_net_pct": -0.1344,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 41.19,
+        "opportunities": 2090,
+        "trades": 1107
+      }
+    }
+  },
+  "source_sha256": {
+    "BTCUSDT_1h.json.gz": "832b3ee69fe343f59b591a929af4a10d25766eff502a0d338e57b41dff3ea865",
+    "BTCUSDT_4h.json.gz": "f8c53cbc89a9f4bccee73b4b34b2e3eacbfe28e6623439ae278c8ad67b6d7d9e",
+    "ETHUSDT_1h.json.gz": "5723be634b73edb28b10671b99798f8d28a408cb00b93429bf84a4c5999c7046",
+    "ETHUSDT_4h.json.gz": "dce3806ae39153fe24d68ddfce881ef926c16cb83c650a1faf5b6cbe9bccdb42"
+  },
+  "split": {
+    "denominator": 8358,
+    "first_signal_ms": 1734278400000,
+    "last_exit_ms": 1794456000000,
+    "skipped": 0,
+    "test_start_ms": 1779408000000,
+    "validation_start_ms": 1764360000000
+  },
+  "test": {
+    "ema_align": {
+      "accuracy_weekly_ci": [
+        45.1365,
+        50.8453
+      ],
+      "balanced_accuracy_pct": 48.26,
+      "call_coverage": {
+        "long": 670,
+        "short": 788
+      },
+      "coverage_pct": 69.76,
+      "direction_accuracy_pct": 48.18,
+      "direction_n": 1457,
+      "flat_exits": 1,
+      "mean_net_pct": -0.1252,
+      "net_weekly_ci": [
+        -0.194,
+        -0.0581
+      ],
+      "net_win_rate_pct": 38.82,
+      "opportunities": 2090,
+      "trades": 1458
+    },
+    "legacy_trend": {
+      "accuracy_weekly_ci": [
+        41.9319,
+        49.7011
+      ],
+      "balanced_accuracy_pct": 46.43,
+      "call_coverage": {
+        "long": 489,
+        "short": 564
+      },
+      "coverage_pct": 50.38,
+      "direction_accuracy_pct": 46.25,
+      "direction_n": 1053,
+      "flat_exits": 0,
+      "mean_net_pct": -0.1416,
+      "net_weekly_ci": [
+        -0.2196,
+        -0.0667
+      ],
+      "net_win_rate_pct": 37.89,
+      "opportunities": 2090,
+      "trades": 1053
+    },
+    "persistence": {
+      "accuracy_weekly_ci": [
+        43.2857,
+        48.9531
+      ],
+      "balanced_accuracy_pct": 45.91,
+      "call_coverage": {
+        "long": 1063,
+        "short": 1026
+      },
+      "coverage_pct": 99.95,
+      "direction_accuracy_pct": 45.93,
+      "direction_n": 2088,
+      "flat_exits": 1,
+      "mean_net_pct": -0.141,
+      "net_weekly_ci": [
+        -0.1961,
+        -0.0813
+      ],
+      "net_win_rate_pct": 36.86,
+      "opportunities": 2090,
+      "trades": 2089
+    },
+    "stance": {
+      "accuracy_weekly_ci": [
+        46.2428,
+        65.2941
+      ],
+      "balanced_accuracy_pct": 54.09,
+      "call_coverage": {
+        "long": 63,
+        "short": 99
+      },
+      "coverage_pct": 7.75,
+      "direction_accuracy_pct": 55.9,
+      "direction_n": 161,
+      "flat_exits": 1,
+      "mean_net_pct": 0.0336,
+      "net_weekly_ci": [
+        -0.1491,
+        0.2288
+      ],
+      "net_win_rate_pct": 49.38,
+      "opportunities": 2090,
+      "trades": 162
+    },
+    "symmetric_65": {
+      "accuracy_weekly_ci": [
+        42.735,
+        50.4021
+      ],
+      "balanced_accuracy_pct": 47.37,
+      "call_coverage": {
+        "long": 412,
+        "short": 554
+      },
+      "coverage_pct": 46.22,
+      "direction_accuracy_pct": 47.0,
+      "direction_n": 966,
+      "flat_exits": 0,
+      "mean_net_pct": -0.1391,
+      "net_weekly_ci": [
+        -0.2237,
+        -0.058
+      ],
+      "net_win_rate_pct": 37.89,
+      "opportunities": 2090,
+      "trades": 966
+    }
+  },
+  "test_by_symbol": {
+    "BTCUSDT": {
+      "ema_align": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 49.33,
+        "call_coverage": {
+          "long": 318,
+          "short": 414
+        },
+        "coverage_pct": 70.05,
+        "direction_accuracy_pct": 49.32,
+        "direction_n": 732,
+        "flat_exits": 0,
+        "mean_net_pct": -0.115,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 39.21,
+        "opportunities": 1045,
+        "trades": 732
+      },
+      "legacy_trend": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 46.23,
+        "call_coverage": {
+          "long": 255,
+          "short": 289
+        },
+        "coverage_pct": 52.06,
+        "direction_accuracy_pct": 46.14,
+        "direction_n": 544,
+        "flat_exits": 0,
+        "mean_net_pct": -0.1266,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 37.13,
+        "opportunities": 1045,
+        "trades": 544
+      },
+      "persistence": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 45.45,
+        "call_coverage": {
+          "long": 524,
+          "short": 521
+        },
+        "coverage_pct": 100.0,
+        "direction_accuracy_pct": 45.45,
+        "direction_n": 1045,
+        "flat_exits": 0,
+        "mean_net_pct": -0.1482,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 35.98,
+        "opportunities": 1045,
+        "trades": 1045
+      },
+      "stance": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 50.34,
+        "call_coverage": {
+          "long": 27,
+          "short": 55
+        },
+        "coverage_pct": 7.85,
+        "direction_accuracy_pct": 53.66,
+        "direction_n": 82,
+        "flat_exits": 0,
+        "mean_net_pct": -0.0953,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 43.9,
+        "opportunities": 1045,
+        "trades": 82
+      },
+      "symmetric_65": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 48.63,
+        "call_coverage": {
+          "long": 208,
+          "short": 315
+        },
+        "coverage_pct": 50.05,
+        "direction_accuracy_pct": 48.37,
+        "direction_n": 523,
+        "flat_exits": 0,
+        "mean_net_pct": -0.1177,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 37.67,
+        "opportunities": 1045,
+        "trades": 523
+      }
+    },
+    "ETHUSDT": {
+      "ema_align": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 47.09,
+        "call_coverage": {
+          "long": 352,
+          "short": 374
+        },
+        "coverage_pct": 69.47,
+        "direction_accuracy_pct": 47.03,
+        "direction_n": 725,
+        "flat_exits": 1,
+        "mean_net_pct": -0.1355,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 38.43,
+        "opportunities": 1045,
+        "trades": 726
+      },
+      "legacy_trend": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 46.67,
+        "call_coverage": {
+          "long": 234,
+          "short": 275
+        },
+        "coverage_pct": 48.71,
+        "direction_accuracy_pct": 46.37,
+        "direction_n": 509,
+        "flat_exits": 0,
+        "mean_net_pct": -0.1575,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 38.7,
+        "opportunities": 1045,
+        "trades": 509
+      },
+      "persistence": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 46.35,
+        "call_coverage": {
+          "long": 539,
+          "short": 505
+        },
+        "coverage_pct": 99.9,
+        "direction_accuracy_pct": 46.4,
+        "direction_n": 1043,
+        "flat_exits": 1,
+        "mean_net_pct": -0.1339,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 37.74,
+        "opportunities": 1045,
+        "trades": 1044
+      },
+      "stance": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 57.58,
+        "call_coverage": {
+          "long": 36,
+          "short": 44
+        },
+        "coverage_pct": 7.66,
+        "direction_accuracy_pct": 58.23,
+        "direction_n": 79,
+        "flat_exits": 1,
+        "mean_net_pct": 0.1657,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 55.0,
+        "opportunities": 1045,
+        "trades": 80
+      },
+      "symmetric_65": {
+        "accuracy_weekly_ci": null,
+        "balanced_accuracy_pct": 45.67,
+        "call_coverage": {
+          "long": 204,
+          "short": 239
+        },
+        "coverage_pct": 42.39,
+        "direction_accuracy_pct": 45.37,
+        "direction_n": 443,
+        "flat_exits": 0,
+        "mean_net_pct": -0.1645,
+        "net_weekly_ci": null,
+        "net_win_rate_pct": 38.15,
+        "opportunities": 1045,
+        "trades": 443
+      }
+    }
+  },
+  "version": "trend-audit-v1"
+}

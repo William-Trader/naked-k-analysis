@@ -124,6 +124,28 @@ CREATE TABLE IF NOT EXISTS outbox (
 );
 CREATE INDEX IF NOT EXISTS idx_outbox_status ON outbox(status, id);
 
+CREATE TABLE IF NOT EXISTS pa_shadow (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  symbol TEXT NOT NULL,
+  profile TEXT NOT NULL,
+  protocol_hash TEXT NOT NULL,
+  params_version INTEGER NOT NULL,
+  signal_at INTEGER NOT NULL,
+  recorded_at INTEGER NOT NULL,
+  target_at INTEGER NOT NULL,
+  side INTEGER NOT NULL,
+  setup TEXT,
+  reason TEXT,
+  price REAL NOT NULL,
+  status TEXT NOT NULL,
+  resolved_at INTEGER,
+  target_price REAL,
+  change_pct REAL,
+  UNIQUE(symbol, profile, protocol_hash, params_version, signal_at)
+);
+CREATE INDEX IF NOT EXISTS idx_pa_shadow_target ON pa_shadow(symbol, status, target_at);
+CREATE INDEX IF NOT EXISTS idx_pa_shadow_signal ON pa_shadow(signal_at);
+
 CREATE TABLE IF NOT EXISTS market_events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ts INTEGER NOT NULL,
@@ -136,6 +158,55 @@ CREATE TABLE IF NOT EXISTS market_events (
 );
 CREATE INDEX IF NOT EXISTS idx_market_events_symbol_ts ON market_events(symbol, ts);
 
+CREATE TABLE IF NOT EXISTS market_state_cursor (
+  symbol TEXT PRIMARY KEY,
+  observed_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS decision_observations (
+  id INTEGER PRIMARY KEY,
+  symbol TEXT NOT NULL,
+  closed_at INTEGER NOT NULL,
+  observed_at INTEGER NOT NULL,
+  priority INTEGER NOT NULL,
+  evidence TEXT NOT NULL,
+  model_status TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  available_at INTEGER NOT NULL DEFAULT 0,
+  lease INTEGER NOT NULL DEFAULT 0,
+  model_at INTEGER,
+  model_note TEXT,
+  outcome TEXT,
+  model_outcome TEXT,
+  raw_queue_id INTEGER,
+  model_queue_id INTEGER,
+  UNIQUE(symbol, closed_at)
+);
+CREATE INDEX IF NOT EXISTS idx_decision_due
+  ON decision_observations(model_status, priority, available_at, id);
+CREATE INDEX IF NOT EXISTS idx_decision_observed ON decision_observations(observed_at);
+CREATE TABLE IF NOT EXISTS decision_calls (
+  id INTEGER PRIMARY KEY,
+  event_id INTEGER NOT NULL,
+  symbol TEXT NOT NULL,
+  started_at INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'started'
+);
+CREATE INDEX IF NOT EXISTS idx_decision_calls_start ON decision_calls(started_at);
+CREATE TABLE IF NOT EXISTS decision_fills (
+  ref TEXT PRIMARY KEY,
+  event_id INTEGER NOT NULL REFERENCES decision_observations(id),
+  recorded_at INTEGER NOT NULL,
+  payload TEXT NOT NULL,
+  net_bps REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_decision_fills_event ON decision_fills(event_id);
+CREATE TABLE IF NOT EXISTS decision_feed (
+  symbol TEXT PRIMARY KEY,
+  checked_at INTEGER NOT NULL,
+  cursor INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS state (
   symbol TEXT PRIMARY KEY,
   state TEXT,
@@ -163,6 +234,7 @@ def init(path: str) -> None:
     conn = connect(path)
     try:
         conn.executescript(SCHEMA)
+        conn.execute("BEGIN IMMEDIATE")
         cols = [r[1] for r in conn.execute("PRAGMA table_info(alerts)").fetchall()]
         for col, ddl in (
             ("attempts", "ALTER TABLE alerts ADD COLUMN attempts INTEGER DEFAULT 0"),
@@ -193,6 +265,7 @@ def init(path: str) -> None:
             ("last_error", "ALTER TABLE outbox ADD COLUMN last_error TEXT"),
             ("next_attempt_at", "ALTER TABLE outbox ADD COLUMN next_attempt_at INTEGER DEFAULT 0"),
             ("urgent", "ALTER TABLE outbox ADD COLUMN urgent INTEGER DEFAULT 0"),
+            ("expires_at", "ALTER TABLE outbox ADD COLUMN expires_at INTEGER"),
         ):
             if col not in bcols:
                 conn.execute(ddl)
@@ -433,39 +506,97 @@ def status(path: str) -> dict:
 ACTIVE_STATUSES = ("armed", "triggered", "confirmed", "managing")
 
 
-def save_plan(path: str, plan: dict) -> dict:
-    """Insert or update one plan; returns the stored plan with id."""
+def _save_plan(conn, plan: dict) -> dict:
     import json as _json
     plan = dict(plan or {})
     now = _now()
     payload = _json.dumps(plan, ensure_ascii=False, default=str)
+    pid = plan.get("id")
+    if pid:
+        conn.execute(
+            "UPDATE plans SET status=?, trigger=?, stop=?, target1=?, target2=?, "
+            "ttl_at=?, updated_at=?, confirmed_at=?, closed_at=?, outcome=?, "
+            "pnl_pct=?, data=? WHERE id=?",
+            (plan.get("status"), plan.get("trigger"), plan.get("stop"),
+             plan.get("target1"), plan.get("target2"), plan.get("ttl_at"),
+             now, plan.get("confirmed_at"), plan.get("closed_at"),
+             plan.get("outcome"), plan.get("pnl_pct"), payload, pid))
+    else:
+        cur = conn.execute(
+            "INSERT INTO plans(symbol,interval,side,setup,status,trigger,stop,"
+            "target1,target2,ttl_at,created_at,updated_at,confirmed_at,"
+            "closed_at,outcome,pnl_pct,data) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (plan.get("symbol"), plan.get("interval"), plan.get("side"),
+             plan.get("setup"), plan.get("status"), plan.get("trigger"),
+             plan.get("stop"), plan.get("target1"), plan.get("target2"),
+             plan.get("ttl_at"), plan.get("created_at") or now, now,
+             plan.get("confirmed_at"), plan.get("closed_at"),
+             plan.get("outcome"), plan.get("pnl_pct"), payload))
+        pid = cur.lastrowid
+    plan["id"] = pid
+    return plan
+
+
+def save_plan(path: str, plan: dict) -> dict:
+    """Insert or update one plan; returns the stored plan with id."""
     conn = connect(path)
     try:
-        pid = plan.get("id")
-        if pid:
-            conn.execute(
-                "UPDATE plans SET status=?, trigger=?, stop=?, target1=?, target2=?, "
-                "ttl_at=?, updated_at=?, confirmed_at=?, closed_at=?, outcome=?, "
-                "pnl_pct=?, data=? WHERE id=?",
-                (plan.get("status"), plan.get("trigger"), plan.get("stop"),
-                 plan.get("target1"), plan.get("target2"), plan.get("ttl_at"),
-                 now, plan.get("confirmed_at"), plan.get("closed_at"),
-                 plan.get("outcome"), plan.get("pnl_pct"), payload, pid))
-        else:
-            cur = conn.execute(
-                "INSERT INTO plans(symbol,interval,side,setup,status,trigger,stop,"
-                "target1,target2,ttl_at,created_at,updated_at,confirmed_at,"
-                "closed_at,outcome,pnl_pct,data) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (plan.get("symbol"), plan.get("interval"), plan.get("side"),
-                 plan.get("setup"), plan.get("status"), plan.get("trigger"),
-                 plan.get("stop"), plan.get("target1"), plan.get("target2"),
-                 plan.get("ttl_at"), plan.get("created_at") or now, now,
-                 plan.get("confirmed_at"), plan.get("closed_at"),
-                 plan.get("outcome"), plan.get("pnl_pct"), payload))
-            pid = cur.lastrowid
-        conn.commit()
-        plan["id"] = pid
-        return plan
+        with conn:
+            return _save_plan(conn, plan)
+    finally:
+        conn.close()
+
+
+def commit_plan(path: str, plan: dict, *, expected: dict | None = None,
+                event: dict | None = None, message=None, dedupe_min: int = 0,
+                urgent: bool = False, max_open: int | None = None) -> dict | None:
+    """Atomically apply a plan revision, append its event and queue its QQ text.
+
+    Network work must precede this call. The expected version prevents a stale
+    price tick, confirmation, or web request from reopening a changed plan.
+    """
+    from nakedk.plans import event_key
+
+    conn = connect(path)
+    try:
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if expected is None:
+                active = conn.execute(
+                    "SELECT 1 FROM plans WHERE symbol=? AND status IN "
+                    "('armed','triggered','confirmed','managing')", (plan["symbol"],)
+                ).fetchone()
+                if active or plan.get("id"):
+                    return None
+                if max_open is not None:
+                    count = conn.execute(
+                        "SELECT COUNT(*) FROM plans WHERE status IN "
+                        "('armed','triggered','confirmed','managing')"
+                    ).fetchone()[0]
+                    if count >= max_open:
+                        return None
+            else:
+                row = conn.execute("SELECT * FROM plans WHERE id=?", (expected["id"],)).fetchone()
+                if not row:
+                    return None
+                current = _plan_row(row)
+                if (current.get("status") not in ACTIVE_STATUSES
+                        or current.get("status") != expected.get("status")
+                        or current.get("version", 1) != expected.get("version", 1)):
+                    return None
+                plan = {**plan, "id": expected["id"],
+                        "version": int(expected.get("version") or 1) + 1}
+            stored = _save_plan(conn, plan)
+            if event is not None:
+                event = {**event, "plan_id": stored["id"], "symbol": stored["symbol"],
+                         "side": stored["side"]}
+                event_id = _add_plan_event(conn, stored, event, event_key(stored, event))
+                if event_id is None:
+                    conn.rollback()
+                    return None
+                if message:
+                    _outbox_add(conn, event_id, "qq", message(stored, event), dedupe_min, urgent)
+            return stored
     finally:
         conn.close()
 
@@ -538,24 +669,28 @@ def list_plans(path: str, symbol: str | None = None, limit: int = 40):
         conn.close()
 
 
+def _add_plan_event(conn, plan: dict, event: dict, key: str):
+    import json
+    cursor = conn.execute(
+        "INSERT OR IGNORE INTO plan_events(plan_id,symbol,type,price,ts,payload,"
+        "idempotency_key,created_at) VALUES(?,?,?,?,?,?,?,?)",
+        (plan.get("id"), plan.get("symbol"), event.get("type"),
+         event.get("price"), event.get("ts"), json.dumps(event, ensure_ascii=False),
+         key, _now()))
+    return cursor.lastrowid if cursor.rowcount else None
+
+
 def add_plan_event(path: str, plan: dict, event: dict, key: str):
     """Append one transition; returns event id or None when idempotent-skipped."""
-    import json as _json
     conn = connect(path)
     try:
-        cur = conn.execute(
-            "INSERT OR IGNORE INTO plan_events(plan_id,symbol,type,price,ts,payload,"
-            "idempotency_key,created_at) VALUES(?,?,?,?,?,?,?,?)",
-            (plan.get("id"), plan.get("symbol"), event.get("type"),
-             event.get("price"), event.get("ts"), _json.dumps(event, ensure_ascii=False),
-             key, _now()))
-        conn.commit()
-        return cur.lastrowid if cur.rowcount else None
+        with conn:
+            return _add_plan_event(conn, plan, event, key)
     finally:
         conn.close()
 
 
-def plan_events(path: str, plan_id: int | None = None, limit: int = 60):
+def plan_events(path: str, plan_id: int | None = None, limit: int = 60, *, symbol=None):
     import json as _json
     conn = connect(path)
     try:
@@ -563,6 +698,10 @@ def plan_events(path: str, plan_id: int | None = None, limit: int = 60):
             rows = conn.execute(
                 "SELECT * FROM plan_events WHERE plan_id=? ORDER BY id DESC LIMIT ?",
                 (plan_id, limit)).fetchall()
+        elif symbol:
+            rows = conn.execute(
+                "SELECT * FROM plan_events WHERE symbol=? ORDER BY id DESC LIMIT ?",
+                (symbol, limit)).fetchall()
         else:
             rows = conn.execute(
                 "SELECT * FROM plan_events ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
@@ -600,30 +739,30 @@ def plan_stats(path: str, symbol: str | None = None) -> dict:
         conn.close()
 
 
+def _outbox_add(conn, event_id, channel, text, dedupe_min, urgent, *, expires_at=None):
+    now = _now()
+    if dedupe_min and dedupe_min > 0:
+        since = now - int(dedupe_min) * 60_000
+        row = conn.execute(
+            "SELECT 1 FROM outbox WHERE channel=? AND text=? AND created_at>=? "
+            "AND status IN ('pending','sent') LIMIT 1", (channel, text, since)).fetchone()
+        if row:
+            return None
+    cursor = conn.execute(
+        "INSERT OR IGNORE INTO outbox(plan_event_id,channel,text,status,attempts,"
+        "created_at,urgent,expires_at) VALUES(?,?,?,'pending',0,?,?,?)",
+        (event_id, channel, text, now, int(bool(urgent)), expires_at))
+    return cursor.lastrowid if cursor.rowcount else None
+
+
 def outbox_add(path: str, plan_event_id: int, channel: str, text: str,
                dedupe_min: int = 0, urgent: int = 0):
-    """Insert a pending message; optionally suppress identical text recently sent.
-
-    plan_event_id uniqueness prevents replay of the *same* event. Content
-    dedupe is the second guard: plan churn can create a new plan id with the
-    exact same invalidation text every few minutes.
-    """
+    """Queue idempotently, including across independent processes."""
     conn = connect(path)
     try:
-        if dedupe_min and dedupe_min > 0:
-            since = _now() - int(dedupe_min) * 60_000
-            row = conn.execute(
-                "SELECT id FROM outbox WHERE channel=? AND text=? AND created_at>=? "
-                "AND status IN ('pending','sent') LIMIT 1",
-                (channel, text, since)).fetchone()
-            if row:
-                return None
-        cur = conn.execute(
-            "INSERT OR IGNORE INTO outbox(plan_event_id,channel,text,status,attempts,"
-            "created_at,urgent) VALUES(?,?,?,'pending',0,?,?)",
-            (plan_event_id, channel, text, _now(), int(bool(urgent))))
-        conn.commit()
-        return cur.lastrowid if cur.rowcount else None
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            return _outbox_add(conn, plan_event_id, channel, text, dedupe_min, urgent)
     finally:
         conn.close()
 
@@ -656,22 +795,55 @@ def outbox_pending(path: str, limit: int = 20):
         return [dict(r) for r in conn.execute(
             "SELECT * FROM outbox WHERE status='pending' "
             "AND (next_attempt_at IS NULL OR next_attempt_at<=?) "
-            "ORDER BY COALESCE(NULLIF(next_attempt_at,0), created_at), id LIMIT ?",
+            "ORDER BY urgent DESC, COALESCE(NULLIF(next_attempt_at,0), created_at), id LIMIT ?",
             (_now(), limit)).fetchall()]
     finally:
         conn.close()
 
 
-def outbox_mark(path: str, oid: int, status: str, err: str = "",
-                next_attempt_at: int | None = None):
+def outbox_claim(path: str, oid: int, lease_ms: int = 120_000) -> int | None:
+    """Reserve a due message across workers and allow recovery after a crash."""
     conn = connect(path)
     try:
-        conn.execute(
-            "UPDATE outbox SET status=?, attempts=attempts+1, sent_at=?, "
-            "last_error=?, next_attempt_at=? WHERE id=?",
-            (status, _now() if status == "sent" else None, str(err or "")[:300],
-             int(next_attempt_at or 0), oid))
-        conn.commit()
+        now = _now()
+        lease = now + lease_ms
+        with conn:
+            row = conn.execute(
+                "UPDATE outbox SET next_attempt_at=? WHERE id=? AND status='pending' "
+                "AND COALESCE(next_attempt_at, 0)<=?", (lease, oid, now))
+        return lease if row.rowcount else None
+    finally:
+        conn.close()
+
+
+def outbox_mark(path: str, oid: int, status: str, err: str = "",
+                next_attempt_at: int | None = None, *, attempted: bool = True,
+                lease: int | None = None):
+    conn = connect(path)
+    try:
+        query = ("UPDATE outbox SET status=?, attempts=attempts+?, sent_at=?, "
+                 "last_error=?, next_attempt_at=? WHERE id=?")
+        values = [status, int(attempted), _now() if status == "sent" else None,
+                  str(err or "")[:300], int(next_attempt_at or 0), oid]
+        if lease is not None:
+            query += " AND status='pending' AND next_attempt_at=?"
+            values.append(lease)
+        with conn:
+            conn.execute(query, values)
+    finally:
+        conn.close()
+
+
+def outbox_summary(path: str) -> dict:
+    """Delivery audit counts without exposing addresses or message contents."""
+    conn = connect(path)
+    try:
+        counts = dict(conn.execute("SELECT status, COUNT(*) FROM outbox GROUP BY status"))
+        pending = conn.execute(
+            "SELECT MIN(created_at), SUM(CASE WHEN COALESCE(next_attempt_at,0)<=? "
+            "THEN 1 ELSE 0 END) FROM outbox WHERE status='pending'", (_now(),)).fetchone()
+        return {"counts": counts, "oldest_pending_at": pending[0],
+                "ready": pending[1] or 0}
     finally:
         conn.close()
 
@@ -706,18 +878,74 @@ def record_plan_signal(path: str, plan: dict) -> int | None:
         conn.close()
 
 
+def _add_market_event(conn, symbol, kind, old_value, new_value, ts, detail):
+    return conn.execute(
+        "INSERT INTO market_events (ts,symbol,kind,old_value,new_value,detail,"
+        "created_at) VALUES (?,?,?,?,?,?,?)",
+        (int(ts), symbol, kind, str(old_value)[:400], str(new_value)[:400],
+         str(detail)[:500], _now())).lastrowid
+
+
 def add_market_event(path: str, symbol: str, kind: str, old_value: str,
                      new_value: str, ts: int, detail: str = "") -> int | None:
-    """Append a market state transition (trend / structure / regime / MTF)."""
     conn = connect(path)
     try:
-        cur = conn.execute(
-            "INSERT INTO market_events (ts,symbol,kind,old_value,new_value,detail,"
-            "created_at) VALUES (?,?,?,?,?,?,?)",
-            (int(ts), symbol, kind, str(old_value)[:400], str(new_value)[:400],
-             str(detail)[:500], _now()))
-        conn.commit()
-        return cur.lastrowid
+        with conn:
+            return _add_market_event(conn, symbol, kind, old_value, new_value, ts, detail)
+    finally:
+        conn.close()
+
+
+def _last_state(conn, symbol):
+    return conn.execute(
+        "SELECT new_value, ts FROM market_events WHERE symbol=? AND kind IN "
+        "('baseline','state_change','state_suppressed') ORDER BY id DESC LIMIT 1",
+        (symbol,)).fetchone()
+
+
+def commit_market_state(path, symbol, state, ts, cooldown_ms, render, dedupe_min):
+    """Advance the market baseline and persist its optional QQ message together."""
+    import json
+
+    encoded = json.dumps(state, sort_keys=True)
+    conn = connect(path)
+    try:
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            previous = _last_state(conn, symbol)
+            newest = conn.execute(
+                "SELECT observed_at FROM market_state_cursor WHERE symbol=?", (symbol,)
+            ).fetchone()
+            if newest and ts < newest["observed_at"]:
+                return []
+            conn.execute(
+                "INSERT INTO market_state_cursor(symbol,observed_at) VALUES(?,?) "
+                "ON CONFLICT(symbol) DO UPDATE SET observed_at=excluded.observed_at",
+                (symbol, ts))
+            if not previous:
+                _add_market_event(conn, symbol, "baseline", "", encoded, ts, "初始状态")
+                return []
+            if ts < previous["ts"] or previous["new_value"] == encoded:
+                return []
+            try:
+                prior = json.loads(previous["new_value"])
+            except ValueError:
+                prior = {}
+            if not isinstance(prior, dict):
+                prior = {}
+            changes = [f"{key}: {prior.get(key)} → {value}"
+                       for key, value in state.items() if prior.get(key) != value]
+            suppressed = cooldown_ms and conn.execute(
+                "SELECT 1 FROM market_events WHERE symbol=? AND kind='state_change' "
+                "AND old_value=? AND new_value=? AND created_at>=? LIMIT 1",
+                (symbol, previous["new_value"], encoded, _now() - cooldown_ms)).fetchone()
+            event_id = _add_market_event(conn, symbol,
+                "state_suppressed" if suppressed else "state_change",
+                previous["new_value"], encoded, ts, "；".join(changes))
+            if suppressed:
+                return []
+            _outbox_add(conn, -event_id, "qq", render(changes), dedupe_min, True)
+            return changes
     finally:
         conn.close()
 
@@ -739,9 +967,7 @@ def latest_market_state(path: str, symbol: str) -> str | None:
     """Last recorded state signature, so a restart does not re-notify."""
     conn = connect(path)
     try:
-        row = conn.execute(
-            "SELECT new_value FROM market_events WHERE symbol=? ORDER BY id DESC "
-            "LIMIT 1", (symbol,)).fetchone()
+        row = _last_state(conn, symbol)
         return row["new_value"] if row else None
     finally:
         conn.close()

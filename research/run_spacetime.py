@@ -177,7 +177,7 @@ def main() -> int:
             "regardless of these numbers; further rule tuning against this "
             "same test set would be overfitting."),
     }
-    out = os.path.join(RESULTS_DIR, "spacetime_2.3.0.json")
+    out = os.path.join(RESULTS_DIR, "spacetime_causal.json")
     with open(out, "w", encoding="utf-8") as fh:
         json.dump(report, fh, ensure_ascii=False, indent=2, sort_keys=True)
         fh.write("\n")

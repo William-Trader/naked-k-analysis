@@ -15,7 +15,7 @@ Usage:
 """
 from __future__ import annotations
 
-import gzip
+import argparse
 import json
 import os
 import sys
@@ -42,6 +42,10 @@ def _load_chosen():
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--legacy-path", action="store_true", help="reproduce v2.2 archived statistics")
+    parser.add_argument("--output", help="optional target path for the JSON report")
+    args = parser.parse_args()
     chosen, report = _load_chosen()
     if chosen is None:
         print("no candidate was adopted; nothing to verify")
@@ -60,7 +64,7 @@ def main() -> int:
         rows = []
         for sym in syms:
             ks, path, feats, _, _ = data[sym]
-            rows.append(_eval(ks, path, feats, a, b, g, p, folds=folds))
+            rows.append(_eval(ks, path, feats, a, b, g, p, folds=folds, legacy_path=args.legacy_path))
         n = sum(r["trades"] for r in rows)
         avg = sum((r["avg_ret"] or 0) * r["trades"] for r in rows) / max(1, n)
         hits = sum((r["hit_rate"] or 0) * r["trades"] for r in rows) / max(1, n)
@@ -131,7 +135,8 @@ def main() -> int:
                     else "NOT robust: improvement is configuration-sensitive; "
                          "do not promote to production defaults"),
     }
-    path = os.path.join(RESULTS_DIR, "verification_2.2.0.json")
+    path = args.output or os.path.join(RESULTS_DIR, "verification_2.2.0.json"
+                                      if args.legacy_path else "verification_causal.json")
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(out, fh, ensure_ascii=False, indent=2, sort_keys=True)
         fh.write("\n")

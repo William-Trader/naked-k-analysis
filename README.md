@@ -1,288 +1,103 @@
-# naked-k-analysis · 价格行为分析终端
+# naked-k-analysis · 价格行为终端
 
-**把裸K价格行为从"看图说话"变成可追踪、可回测、可解释的工程系统。**
+基于 William-Trader v2.4.0 的原项目升级。自选标的、K 线、价格行为证据、交易计划和 QQ 投递共享原分析引擎与 SQLite。Python 3.10+，无需安装第三方 Python 依赖。个人非商业使用及团体交流许可适用，见 [LICENSE](LICENSE)。
 
-零第三方 Python 依赖（标准库 + SQLite + 本地 vendor 图表）的多市场终端：确定性分析引擎、双周期联合研判、几何标注、完整的交易计划生命周期、自适应时空状态，以及把**每一次状态切换**送达唯一 QQ 群的推送链路。
+![价格行为终端实机截图](docs/screenshots/dashboard-terminal.png)
 
-[![ci](https://github.com/William-Trader/naked-k-analysis/actions/workflows/ci.yml/badge.svg)](https://github.com/William-Trader/naked-k-analysis/actions/workflows/ci.yml)
-[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![version](https://img.shields.io/badge/version-2.4.1-blue.svg)](CHANGELOG.md)
-[![dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](#工程约束)
-[![tests](https://img.shields.io/badge/tests-307%20passing-brightgreen.svg)](#工程约束)
-[![License](https://img.shields.io/badge/License-Personal%20Use%20%26%20Group%20Exchange-blue.svg)](LICENSE)
+## 运行
 
-> 分析工具，不构成投资建议。项目不执行交易、不承诺收益；**回测没有正期望时会如实写出来**。
+解压后在项目根目录执行：
 
----
-
-## 先看界面
-
-> 下图是 **2.3.0 生产实例的真实截图**（BTC/USDT，15m 图 + 4h 分析，非示意图）。
-
-![价格行为终端 · 真实运行截图](docs/screenshots/dashboard-2.3.0.png)
-
-左侧是 K 线、EMA20/50、成交量、ATR ZigZag 摆动、支撑阻力聚类、趋势通道、供需区、形态多边形与计划价位线；右侧是综合研判、多周期矩阵、交易计划、周期分析、关键价位、AI 解读、计划事件与数据引擎状态。
-
----
-
-## 为什么它不一样
-
-| | 常见做法 | 本项目 |
-|---|---|---|
-| **信号** | 一次性的"买入/卖出"提示 | **有生命周期的计划**：`armed → triggered → confirmed → managing → closed`，每一步落库、可回放 |
-| **到价** | 触价即视为入场 | 触价后**重跑一次完整分析**并过确认门；未通过直接作废，不裸触发 |
-| **结论** | 靠 LLM 生成 | 确定性引擎定价，**LLM 只写解读**；价位永远来自规则 |
-| **改进** | 调参直到回测好看 | 冻结快照 + 三段式 walk-forward + **样本外只评估一次** + 扰动压力验证 |
-| **解释** | 黑箱分数 | 每个拒绝理由、每次状态切换、每个时空分量都能用中文说清依据 |
-
-**「不交易」是一等公民输出**：中性/冲突时不出计划，置信不足不发确认，结构失效立即作废。计划状态与置信度是描述性质量分级，不是概率承诺。
-
----
-
-## 核心能力
-
-### 多市场，按需接入
-
-| 市场 | 数据源 | 标的示例 | 周期 |
-|---|---|---|---|
-| 加密货币 | Binance public data | BTCUSDT / ETHUSDT / SOL / BNB / XRP | 15m / 1h / 4h / 1d |
-| 大宗商品 | Yahoo Finance chart | GC / SI / HG / CL / NG / ZC / ZS | 15m / 1h / 4h / 1d |
-| 海外指数/期货 | Yahoo Finance chart | SPX / NDX / DJI / ES / NQ / YM | 15m / 1h / 4h / 1d |
-| 国内期货 | 新浪财经 JSONP | RB0 / I0 / CU0 / AU0 / SC0 / MA0 / TA0 | 15m / 1h / 4h / 1d |
-
-默认只分析 **BTC / ETH**；其余标的在「系统设置 → 标的池」启用后才拉取。最大同时分析标的数可配（默认 6，上限 24）。
-
-### 双周期联合分析
-
-默认 **4h（环境/偏向）+ 15m（执行/时机）**，可切换单周期。周期共振才提高置信度；方向冲突降为中性并限制置信度；高周期反向可否决快速周期。每个周期独立输出方向、置信度、结构状态、ADX/RSI/ATR/Volume Z/位置、形态与关键位。
-
-### 交易计划生命周期
-
-```
-armed(待触发) -> triggered(到触发区) -> confirmed(确认) -> managing(持仓管理) -> closed(结束)
-      |                 |                     |
-      +-----------------+---------------------+--> void(失效/超时/手动作废)
+```sh
+python3 dashboard/server.py
 ```
 
-计划包含方向、触发价、止损、目标 1/2、R:R、失效条件、TTL 与分析快照。目标 1 达成自动移保本；每次状态迁移写入 append-only `plan_events` 并带幂等键，进程重启不会重复推送。
+在浏览器打开 `http://127.0.0.1:8080/`。Windows 可用 `py -3 dashboard/server.py`。首次启动会创建本机数据库与运行状态。设置、部署及迁移见 [MAINTENANCE.md](MAINTENANCE.md) 和 [部署说明](deploy/INVENTORY.md)。
 
-### 图表几何标注
+## 工作台
 
-服务端 `nakedk/annotations.py` 输出可绘制几何，前端用 Lightweight Charts + 透明 Canvas 叠加：ATR ZigZag 与 HH/HL/LH/LL、支撑阻力聚类、最小二乘趋势通道（R² 过滤 + 右延）、供需区与突破基座、双底双顶/头肩/三角形/楔形/旗形/杯柄多边形 + 颈线 + 量度目标、FVG 与订单块、当前计划的触发/止损/目标/风险区。另有 12 种绘图工具（趋势线、斐波那契、测量、文字、磁吸、撤销重做）按标的+周期持久化。
-
-### 每个标的一套参数
-
-`state/symbol_profiles.json` 保存每个标的的覆盖值、来源、版本与历史，改动只影响该标的。所有数值键都受 `symbol_params.BOUNDS` 硬边界约束；LLM 建议越界、非数字、未知键一律拒绝。
-
-### LLM（可选，不参与定价）
-
-支持任意 OpenAI 兼容接口（DeepSeek / OpenAI / 通义千问 / Moonshot / Ollama / vLLM）。面板 `⚙ → LLM → API Key` 可直接输入（存本机 `state/llm.key`，0600，不回显），或用 `NK_LLM_*` 环境变量覆盖。图表解读只输出一句话结论、情景、失效条件与风险提示；受限参数迭代仅在样本充足（总数 ≥20、已结束 ≥10）时提出 ≤2 项小幅调整，每天最多一次。未配置 key 时系统完整可用。详见 [docs/LLM.md](docs/LLM.md)。
-
-### 全状态推送到唯一 QQ 群
-
-**每一次可见状态变化都会推送**，且强制投递到**唯一**配置的群：
-
-| 类别 | 事件 |
+| 功能 | 使用方式 |
 |---|---|
-| 计划生命周期 | `armed` · `triggered` · `confirmed` · `tp1` · `tp2` · `stopped` · `invalidated` · `expired` |
-| 市场状态 | 方向、结构状态、regime、多周期排列的**切换**（一条汇总消息，含前后值与依据） |
-| 运行异常 | 确认门重分析失败（不再静默卡死） |
+| 自选与行情 | 通过标的池启用 Binance 加密、Yahoo Finance 商品与海外指数、以及新浪国内期货。默认 BTC/ETH，支持的周期按数据源显示。 |
+| K 线 | 15m / 30m / 1h / 4h / 1d 按数据源切换；图表周期独立于分析引擎。十字线显示所指 K 线的 OHLCV，图层独立控制，可展开并导出 PNG。 |
+| 价格行为 | 「研判」显示联合方向和各周期依据，「结构」跟随当前图表周期，展示趋势、量能、形态和关键位。点击关键位可标记到图上。 |
+| 标注与绘图 | 原 Lightweight Charts 与 Canvas 上叠加摆动、支撑阻力、通道、供需区、FVG、订单块和计划价位。已有绘图、磁吸、撤销与按标的和周期保存均保留。 |
+| 计划 | `armed → triggered → confirmed → managing → closed`，另有作废和过期。到价后重新分析并确认。计划、事件和待发消息使用同一 SQLite 事务。 |
+| 设置 | 市场、分析周期、引擎和 QQ、模型连接以及标的参数分区。支持草稿、字段校验、写入反馈、QQ 队列诊断及参数回滚。 |
+| 研究验证 | 查看滚动样本外、趋势审计、成本压力、逐笔成交与分组影子记录。 |
 
-- `qq_target` 必须是**单个**群 ID：逗号/分号/空格/换行一律拒绝，不会误发到多个群。
-- 消息格式为 `标的 · 周期 · 方向 / 状态 / 操作 / 触发·止损·目标 / 依据 / 风控 / 数据 + 免责声明`，不推心跳。
-- outbox 具备**退避重试**（瞬时异常不再永久失败）、失败原因落库、按状态去重、静默时段只延迟不销毁、显式 `urgent` 让止损/失效/状态切换优先送达。
-- 状态切换会持久化基线，**服务重启不重放**，相同切换按冷却去重。
-- 本机无 qqbot 时可设 `push_ssh` 走远程网关；命令行参数逐项 quote，不做 shell 拼接。
+默认分析 **4H + 15M**。周期方向冲突时合成结果为中性；只有一个周期有方向时，面板显示「部分周期同向」。周期、质量分和趋势分的定义见 [指标口径](docs/TERMINAL-METRICS.md)。
 
-前端通过 SSE `/api/stream` 接收 symbol/plan/settings 事件，并保留 25s 轮询兜底。
+[查看手机端](docs/screenshots/mobile-terminal.png) · [查看设置界面](docs/screenshots/settings-terminal.png)
 
-### 自动再分析
+## 滚动价格行为研究
 
-除按 TTL 刷新外，引擎还监控现价与支撑阻力、形态颈线、量度目标的距离；进入 `0.35 × ATR` 且超过冷却时间时立即重分析——**价格到达关键位会触发新的判断**，而不是等固定轮询。
+回踩、突破、假突破三类结构可在原终端「结构」中复核。研究验证页内置八折样本外净值、选参理由、交易账本、SOL/BNB 迁移验证与快照后复核。12 bp 时滚动选择累计 **−0.22%**，原规则约 **−3.65%**；20 bp 时滚动选择约 **−1.31%**。最后一轮验收未晋级，研究配置可保存为影子观察。算法、参数和复现方法见 [价格行为研究](docs/PRICE-ACTION-RESEARCH.md)。
 
----
+## 研究结果
 
-## 时空分析体系（2.3.0）
+两段数据均可在终端「研究验证」中查看。方向命中以相邻 4H 收盘方向计，净收益按下一根 4H K 线所覆盖的首根 1H 开盘到第四根 1H 收盘模拟，采用 **12 bp 往返成本**。
 
-不再把 15m/4h 写死为唯一观察窗口。`nakedk/spacetime.py` 从 1h 基础序列重聚合 1h/2h/4h/8h/1d，用「净位移 / 总路程」选出**当前主导尺度**，并给出结构分位、ATR 归一化速度/加速度、关键位触碰的时间衰减权重、UTC 时段与离散状态 ID。所有状态只使用 bar 收盘前的数据，无未来函数。
+| 窗口 | 规则 | 方向命中 | 覆盖 | 模拟笔数 | 平均每笔净收益 |
+|---|---|---:|---:|---:|---:|
+| 历史留出段 | 原价格行为信号 | 55.90% | 7.75% | 162 | +0.0336% |
+| 历史留出段 | 对称趋势分 65/35 候选 | 47.00% | 46.22% | 966 | −0.1391% |
+| 快照后独立复核 | 原价格行为信号 | 50.00% | 10.71% | 30 | −0.0072% |
+| 快照后独立复核 | 对称趋势分 65/35 候选 | 57.14% | 57.50% | 161 | +0.3238% |
 
-![时空状态卡片 · 真实运行截图](docs/screenshots/spacetime-2.3.0.png)
+候选在短区间与长期历史窗口的表现分化，未通过晋级条件，因此没有接入自动计划门禁。原价格行为信号在历史留出段的平均净收益从 12 bp 下的 +0.0336% 降到 20 bp 下的 −0.0464%。上述是固定时段模型，不代表实际执行结果或投资业绩。
 
-`NK_SPACETIME=1` 开启描述性字段（默认关闭、零额外请求、**不参与交易门禁**）。设计与验证结论见 [docs/SPACETIME.md](docs/SPACETIME.md)。
+趋势审计与逐小时止损回测是两套独立实验，分别见 [趋势审计](research/results/trend_audit_v1.json)、[逐小时回测复核](research/results/verification_causal.json) 和 [上游回测档案](docs/BACKTEST.md)。冻结源文件及 SHA-256 清单放在 `research/data/`。
 
----
-
-## 实测结果（可复现，不粉饰）
-
-**730 天冻结快照 · BTCUSDT + ETHUSDT · 4h · 12bp 往返成本 · test 段只评估一次**
-
-| 指标 | baseline | 采纳的 `v22` 门禁 | 变化 |
-|---|---|---|---|
-| 交易数 | 169 | **51** | −118（更克制） |
-| 平均净收益 | −0.0125% | **+0.1162%** | +0.1287pp |
-| 命中率 | 46.72% | **56.88%** | +10.16pp |
-| 最大回撤 | −12.33% | **−5.11%** | 改善 7.22pp |
-
-12 组扰动压力验证（成本 12/16/20/25bp、单标的、test 前后半段、参数邻域）**胜 11 组，91.7%**。选参用 train 50% / validation 25%，样本量 <30 不得参选，validation 连续无改善早停。通过 `NK_RESEARCH_GATE=1` 启用（默认关闭）。
-
-更早的 150 天实测同样如实保留：基线命中 38.6% / 42.2%、平均净 −0.105% / −0.078%，3 折全负；加入高重叠硬否决与量能确认后 47.6% / 54.1%、−0.033% / +0.206%，第 3 折仍负。**项目不宣称正期望。**
-
-> 「行业最优」不是一个可验证的口径，因此本项目不宣称它。这里提供的是可复现、可证伪、可解释的口径：所有数字都能从入库的冻结快照重新算出来。
-
-```bash
-PYTHONPATH=. python3 research/fetch_history.py     # 冻结快照（sha256 manifest 入库）
-PYTHONPATH=. python3 research/run_backtest.py      # 三段式 walk-forward 选参
-PYTHONPATH=. python3 research/verify_result.py     # 12 组扰动压力验证
-PYTHONPATH=. python3 research/run_spacetime.py     # 时空体系对比
+```sh
+python3 -m unittest discover -s tests
+python3 scripts/knowledge_coverage.py
+python3 research/audit_direction.py
+python3 research/verify_result.py
+python3 research/verify_result.py --legacy-path --output /tmp/nka-legacy.json
 ```
 
-`research/data/*.json.gz` 与 `research/results/*.json` 全部入库，结论口径见 [docs/BACKTEST.md](docs/BACKTEST.md)、[docs/SPACETIME.md](docs/SPACETIME.md) 与 CHANGELOG。
+## 决策雷达与量化工作台
 
----
+本版增加分钟事件雷达、事件驱动的模型复核、QQ 优先投递、已确认价格行为标注、图表回放和策略工作台。支持 JSON 规则与 LLM 策略草稿。策略在冻结分钟数据上分段回测，逐笔结果可回到主图。部署、协议、回放及成交核对见 [决策与策略工作台](docs/DECISION-WORKSTATION.md)。
 
-## 架构
+## QQ 与模型
 
-```mermaid
-flowchart LR
-  A[Binance / Yahoo / 新浪] --> B[markets 归一化 K 线]
-  B --> C[features / structure / patterns]
-  C --> D[multi 双周期合成]
-  C --> E[annotations 几何标注]
-  C --> F[spacetime 时空状态]
-  D --> G[gate 门禁 + plans 计划状态机]
-  G --> H[(SQLite: plans / plan_events / outbox / signals / outcomes)]
-  H --> I[push → 唯一 QQ 群]
-  H --> J[dashboard HTTP + SSE]
-  E --> J
-  F --> J
-  J --> K[Lightweight Charts + Canvas 前端]
-```
+- **QQ**　在「设置 → 引擎与 QQ」选择一个群目标、要投递的事件和静默窗口。默认关闭投递。可使用本机 OpenClaw qqbot 或现有 SSH 网关。静默延后、失败退避和优先级由持久化队列管理。配置说明见 [OpenClaw 网关](docs/SERVER-OPENCLAW.md)。
+- **LLM**　在「设置 → 模型连接」填写密钥，或用环境变量接入 OpenAI 兼容服务。模型可以生成解读和参数建议，计划价位由确定性规则计算。参数建议有样本和数值约束。独立引擎可显式开启建议自动应用。见 [LLM](docs/LLM.md)。
+- **时空状态**　`NK_SPACETIME=1` 启用多尺度结构、速度、加速度和关键位触碰描述。现有计划门禁继续按原规则执行。见 [时空分析](docs/SPACETIME.md)。
 
-运行时两条循环：**analysis**（按 TTL / 到价触发，算特征并刷新计划，重）与 **trigger**（每 20s 只比较价格与计划价位，轻，触发后才做一次完整分析确认）。
+## HTTP API
 
-主要模块：
-
-```
-nakedk/   analysis · markets · features · structure · patterns · annotations
-          multi · plans · spacetime · symbol_params · research_gate · llm · backtest
-beagle/   engine（编排）· store（SQLite）· push（唯一群投递）· score / review / replay
-dashboard/ server.py（HTTP/SSE）· app/*.js（图表、面板、绘图、设置）
-research/  fetch_history · run_backtest · verify_result · run_spacetime · data/ · results/
-```
-
----
-
-## 30 秒上手
-
-```bash
-git clone https://github.com/William-Trader/naked-k-analysis.git
-cd naked-k-analysis
-python3 dashboard/server.py          # Python 3.10+，无需 pip install
-open http://127.0.0.1:8080/
-```
-
-首次启动自动建 `beagle.db` 与 `state/`。独立引擎：`python3 -m beagle.engine`（可与 dashboard 共用同一 SQLite）。
-
-```bash
-PYTHONPATH=. python3 -m nakedk fetch BTCUSDT XAU
-PYTHONPATH=. python3 -m nakedk signal XAU
-PYTHONPATH=. python3 -m nakedk knowledge '突破回踩'
-python3 -m unittest discover -s tests        # 307 passing
-```
-
-### 安全默认值
-
-**dashboard 默认只绑 `127.0.0.1`**，CORS 默认不开放，500 不再回显 traceback，静态资源在开启 token 后仍可加载（不会白屏）。对外暴露必须显式设置：
-
-```bash
-NK_DASH_HOST=0.0.0.0 \
-NK_DASH_TOKEN='<强随机 token>' \
-PORT=8081 python3 dashboard/server.py
-```
-
-访问 `http://host:8081/?token=<token>`；API 也支持 `Authorization: Bearer <token>`。生产部署清单见 [deploy/INVENTORY.md](deploy/INVENTORY.md)。
-
-### 环境变量
-
-| 变量 | 作用 | 默认 |
-|---|---|---|
-| `PORT` / `NK_DASH_HOST` | 端口 / 监听地址 | `8080` / `127.0.0.1` |
-| `NK_DASH_TOKEN` | Bearer 或查询 token | 空（不鉴权） |
-| `NK_DASH_CORS_ORIGINS` | 允许的来源，逗号分隔；`*` 允许全部 | 空（禁跨域） |
-| `BEAGLE_DB` | SQLite 路径（**所有组件共用**） | `<repo>/beagle.db` |
-| `NK_SETTINGS` / `NK_SYMBOL_PROFILES` | 设置 / 标的参数库 | `<repo>/state/…` |
-| `NK_RESEARCH_GATE` | 启用经样本外验证的 `v22` 门禁 | 关闭 |
-| `NK_SPACETIME` | 输出时空描述字段 | 关闭 |
-| `NK_MARKET_BASE` | 行情端点（可切镜像） | `data-api.binance.vision` |
-| `NK_LLM_CONFIG` / `NK_LLM_KEY` / `NK_LLM_KEY_FILE` | LLM 配置与密钥 | 见 `config/llm.example.json` |
-| `NK_LLM_BASE` / `NK_LLM_MODEL` | OpenAI 兼容端点 / 模型 | 配置文件 |
-| `BEAGLE_QQ_TARGET` | **唯一**推送群目标 | 空（不推） |
-| `BEAGLE_PUSH_SSH` | 通过远程网关发送的 SSH host | 空（本机） |
-
----
-
-## 可观测性（2.4.0）
-
-| 端点 | 鉴权 | 用途 |
-|---|---|---|
-| `GET /api/ping` | 无 | 存活探针，仅返回 `ok/service/version/ts`，不含任何数据 |
-| `GET /api/metrics` | 需 token | Prometheus 文本指标（请求数/延迟/错误/按端点分布），零依赖 |
-
-Prometheus 抓取示例：
-
-```yaml
-scrape_configs:
-  - job_name: nakedk
-    metrics_path: /api/metrics
-    params:
-      token: ["$NK_DASH_TOKEN"]
-    static_configs:
-      - targets: ["127.0.0.1:8081"]
-```
-
-> 研究纪律不变：交易规则与样本外验证结论不因工程升级而改变。详见 [CHANGELOG.md](CHANGELOG.md) 2.4.0。
-
-## API
-
-| Endpoint | 说明 |
+| 路由 | 用途 |
 |---|---|
-| `GET /api/health` | 服务 / 引擎 / LLM / 计划统计（含版本号） |
-| `GET /api/universe` · `/api/overview` · `/api/symbol` | 标的池 · 多标的概览 · 单标的完整分析 |
-| `GET /api/plans` · `/api/events` · `/api/knowledge` | 计划台账 · 事件 · 知识库 |
-| `POST /api/analyze` · `/api/plan/action` | 立即重算 · 手动作废 |
-| `GET/POST /api/settings` · `/api/symbol-params` | 设置 · 标的参数读写/建议/回滚 |
-| `GET /api/llm/status` · `POST /api/llm/annotate` · `/api/llm/optimize` | LLM 状态与受限能力 |
-| `GET/POST /api/drawings` · `GET /api/stream` | 绘图持久化 · SSE 实时事件 |
+| `GET /api/ping` · `/api/health` · `/api/metrics` | 存活探针、引擎与 QQ 队列、Prometheus |
+| `GET /api/universe` · `/api/overview` · `/api/symbol` | 标的池、批量概览、完整分析 |
+| `GET /api/chart?symbol=BTCUSDT&interval=1h` | 单周期图表。使用同一特征和几何算法，不创建或刷新计划 |
+| `GET /api/research` | 原趋势审计报告 |
+| `GET /api/research/walk-forward` · `/api/research/walk-forward/ledger` | 滚动报告和哈希校验后的交易账本 |
+| `GET /api/price-action` | 研究配置、影子观察与分组统计 |
+| `POST /api/analyze` · `/api/plan/action` | 重新分析、计划动作 |
+| `GET /api/plans` · `/api/events` · `/api/knowledge` | 计划、事件、知识库 |
+| `GET/POST /api/settings` · `/api/symbol-params` | 系统设置、各标的参数与回滚 |
+| `GET /api/llm/status` · `POST /api/llm/key` · `/api/llm/annotate` · `/api/llm/optimize` | 模型配置、解读与建议 |
+| `GET/POST /api/drawings` · `GET /api/stream` | 绘图持久化与 SSE |
 
----
+默认监听 `127.0.0.1:8080`。远程部署设置 `NK_DASH_HOST` 和 `NK_DASH_TOKEN`，并由 HTTPS 代理对外。浏览器可从 `/?token=…` 登录，API 支持 `Authorization: Bearer …` 和原查询参数。SSE 断开后页面以 25 秒轮询补充。仅 `/api/ping` 可匿名读取存活信息。
 
-## 工程约束
+| 环境变量 | 用途 |
+|---|---|
+| `PORT` · `NK_DASH_HOST` · `NK_DASH_TOKEN` · `NK_DASH_CORS_ORIGINS` | 网络与授权 |
+| `BEAGLE_DB` · `NK_SETTINGS` · `NK_SYMBOL_PROFILES` | SQLite、系统设置、标的参数 |
+| `NK_DASH_AUTOMATION` · `NK_RESEARCH_GATE` · `NK_SPACETIME` | 网页后台循环、原 v2.2 可选门禁、时空描述 |
+| `NK_MARKET_BASE` · `NK_LLM_BASE` · `NK_LLM_MODEL` · `NK_LLM_KEY_FILE` | 数据与可选模型 |
+| `BEAGLE_QQ_TARGET` · `BEAGLE_PUSH_SSH` | QQ 目标与网关 |
 
-1. **零第三方依赖**：Python 标准库 + SQLite；图表库本地 vendor（Apache 2.0，见 `NOTICE.md`）。
-2. **单一分析路径**：dashboard / CLI / 引擎都调用 `nakedk/analysis.py`，不各自推导。
-3. **单一计划事实源**：前端与 QQ 都读同一个 plan / plan_event，避免「群里说 A、页面说 B」。
-4. **单一数据库**：`BEAGLE_DB` 统一计划、事件、信号、结果与评分链路。
-5. **幂等**：`plan_events.idempotency_key` + `outbox(plan_event_id, channel)` 唯一约束。
-6. **门禁只做减法**：新增过滤必须有实测依据；不因「看起来更好」而放宽。
-7. **测试只增不减**：307 个单测全绿，新增模块必须带测试。
-8. **安全默认值**：默认绑本机、默认禁跨域、默认不启用可选分析层。
+## 项目结构与归档
 
----
+- `dashboard/` 包含原 HTTP 入口、原生 JavaScript 工作台与本地图表库。
+- `nakedk/` 提供数据、价格行为、趋势、几何和回测。CLI 与界面继续共享代码。
+- `beagle/` 管理生命周期、SQLite、通知与结果评分。
+- `research/` 包含原快照、验证脚本、后续独立时段快照与报告。
 
-## 移动端
-
-![移动端 · 真实运行截图](docs/screenshots/mobile-2.3.0.png)
-
----
-
-## 致谢
-
-价格行为方法论来自 Al Brooks（趋势/区间/反转三部曲、Always-In、Setup）、YTC / Lance Beggs、许佳聪《裸K线交易法》、胡云生《裸K线技术分析与交易》、崔海军《裸K线操盘技法》、陈浩筹码分布、Adam Grimes、Wyckoff。项目只做蒸馏与工程化，原著版权归原作者。
-
----
-
-## License
-
-[Personal Use & Group Exchange License](LICENSE)。**仅供个人使用与团体交流；禁止商业用途。**
-
-水印（`WM: NKA-XXXXXXXX`）是部分核心文件的来源标记，并非覆盖全部源文件；已标记清单见 [WATERMARK.md](WATERMARK.md)。新增文件改用 SPDX 头。
+[原版变更记录](CHANGELOG.md) · [架构](docs/ARCHITECTURE.md) · [维护改动](MAINTENANCE.md) · [原许可与署名](LICENSE) · [第三方许可](NOTICE.md) · [源码水印](WATERMARK.md)

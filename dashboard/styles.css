@@ -47,7 +47,7 @@ button{font-family:inherit;color:inherit}
 }
 .brand-txt b{display:block;font-size:13px;letter-spacing:.08em}
 .brand-txt span{display:block;font-size:8.5px;color:var(--muted);letter-spacing:.15em;margin-top:2px}
-.sym-rail{display:flex;gap:4px;align-items:center;overflow:hidden}
+.sym-rail{display:flex;gap:4px;align-items:center;min-width:0;overflow-x:auto;scrollbar-width:thin}
 .sym-rail button.tab{
   background:transparent;border:1px solid transparent;border-radius:4px;
   padding:6px 10px;font-size:12px;font-weight:600;color:var(--text-dim);cursor:pointer;
@@ -300,5 +300,14 @@ button{font-family:inherit;color:inherit}
   .workspace{grid-template-columns:1fr;grid-template-rows:minmax(320px,58vh) minmax(0,1fr)}
   .chart-pane{border-right:0;border-bottom:1px solid var(--line)}
   .side-pane{grid-row:2}
-  .chart-flags{display:none}
+  .chart-head{flex-wrap:wrap;height:auto;gap:6px 10px;padding:5px 8px}
+  .chart-pane{grid-template-rows:auto minmax(0,1fr) 30px}
+  .chart-flags{display:flex;overflow:auto}
+  .drawbar{max-height:calc(100% - 48px);overflow-y:auto;scrollbar-width:thin}
+  .drawbar>*{flex-shrink:0}
+  .ohlc{max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .statusbar{gap:8px;white-space:nowrap;overflow-x:auto;scrollbar-width:thin}
 }
+
+.freshness.stale,.feed-warning{color:var(--amber)}
+.feed-warning{padding-top:8px;font-size:11px}

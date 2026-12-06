@@ -1,0 +1,97 @@
+/* Appearance changes color tokens and surfaces while preserving layout and chart state. */
+:root[data-theme=light] {
+  color-scheme:light;
+  --bg:#edf1f5;
+  --panel:#fff;
+  --panel-2:#f7f9fb;
+  --panel-3:#eaf0f6;
+  --line:#cad4df;
+  --line-soft:#dde5ed;
+  --text:#172432;
+  --text-dim:#36495d;
+  --muted:#53667b;
+  --up:#117457;
+  --down:#b12d43;
+  --gold:#155d88;
+  --blue:#6249a4;
+  --amber:#8a510e;
+  --support:#196c52;
+  --resistance:#9a4b29;
+  --violet:#653fa8;
+  --selected:#e2edf6;
+  --selected-edge:#86a8c0;
+  --toolbar:#f5f8fb;
+}
+[data-theme=light] :is(.topbar,.chart-head,.chart-toolbar,.chart-foot,.side-head,.inspector-nav,.statusbar,#settings-nav,.research-nav,.workstation-tools,.replay-controls) {
+  background:var(--toolbar);
+}
+[data-theme=light] :is(.card,.modal-card,.modal-box,.research-dialog,#settings-body .section,.decision-event,.toast) {
+  background:var(--panel);
+  color:var(--text);
+  border-color:var(--line);
+}
+[data-theme=light] :is(.chart-stage,.chart-wrap,#chart,.chart-empty,.subchart,.strategy-curve) {
+  background:#fbfcfd;
+  border-color:var(--line);
+}
+[data-theme=light] :is(.top-button,.ghost-btn,.icon-btn,.tf-rail button,.quote i,.drawbar button,
+  .research-kpis div,.research-fold summary,.radar-metrics>div,.decision-fact,.lvl,.itab button,.seg button) {
+  background:var(--panel-2);
+  color:var(--text-dim);
+  border-color:var(--line);
+}
+[data-theme=light] :is(.sym-rail button.tab.on,.tf-rail button.on,.itab button.on,.seg button.on,.uitem.on,.drawbar button.on,
+  .inspector-nav button[aria-pressed=true],#settings-nav button[aria-pressed=true],.research-nav button[aria-pressed=true],.decision-entry,.research-fold[open] summary) {
+  background:var(--selected);
+  border-color:var(--selected-edge);
+  color:#164a69;
+}
+[data-theme=light] .sym-rail button.tab.on {box-shadow:inset 2px 0 #30769d;}
+[data-theme=light] :is(.sym-rail button.tab:hover,.tf-row:hover) {background:var(--selected);}
+[data-theme=light] .primary-btn {background:#164e71;color:#fff;border-color:#164e71;}
+[data-theme=light] .primary-btn:hover {background:#113c57;}
+[data-theme=light] .instrument-icon {background:#f4e6d5;color:#784516;}
+[data-theme=light] .live.ok {color:#19614d;}
+[data-theme=light] .mark {background:#164e71;border-color:#164e71;}
+[data-theme=light] .mark i {background:#e4f4ff;}
+[data-theme=light] :is(.ohlc,.drawbar,.subchart-key) {
+  background:#f5f8fbf2;
+  color:var(--text-dim);
+  border-color:var(--line);
+  box-shadow:none;
+}
+[data-theme=light] :is(.drawbar select,.drawbar input[type=color],.field input,.field select,.search,.param-table input,
+  .workstation-tools select,.replay-controls input[type=datetime-local],.research-body select,.risk-inputs input,
+  .risk-inputs select,#strategy-code,#strategy-idea) {
+  color-scheme:light;
+  background:#fff;
+  border-color:var(--line);
+  color:var(--text);
+}
+[data-theme=light] :is(.v-reasons,.radar-method,.radar-note,.radar-context,.radar-empty,.decision-fact small,.decision-event footer,
+  .decision-event header time,.strategy-label,.strategy-controls label,.strategy-reference,.strategy-summary small,.risk-inputs label,
+  .radar-actions,.radar-metrics small,.annotation-row small,.chart-flags input:checked+span,.statusbar .disclaimer,#risk-result,
+  .radar-study-controls p) {color:var(--muted);}
+[data-theme=light] :is(.decision-event header b,.strategy-reference summary,.radar-study-controls) {color:var(--text);}
+[data-theme=light] :is(.radar-id,.radar-note b,.radar-note small,.strategy-reference code) {color:#155d88;}
+[data-theme=light] :is(.decision-fact,.pattern-state,.radar-note,.strategy-reference) {border-color:var(--line);}
+[data-theme=light] .radar-tag {background:#e6eff7;color:#254e6d;}
+[data-theme=light] :is(.radar-warn,#replay-toggle[aria-pressed=true]) {background:#f8ecd8;color:#754714;border-color:#c8ac87;}
+[data-theme=light] :is(#replay-status,.replaying .quote-label,.settings-status.dirty) {color:#815014;}
+[data-theme=light] .settings-status.error {color:var(--down);}
+[data-theme=light] .radar-positive {color:var(--up)!important;}
+[data-theme=light] .radar-negative {color:var(--down)!important;}
+[data-theme=light] .research-body th {background:#ebf0f5;color:#40566d;}
+[data-theme=light] .research-dialog::backdrop {background:#1e2b3c6e;}
+[data-theme=light] :is(.kv div,.pat-row,.list-row,.event,.param-table td) {border-bottom-color:#d8e0e8;}
+[data-theme=light] :is(.conf,.ql i,.strength i,.stepper .st:before) {background:#dce6ef;}
+[data-theme=light] :is(.verdict .conf i,.conf i) {background:#3f81a5;}
+[data-theme=light] .research-legend span::before {background:#155d88;}
+[data-theme=light] .research-legend span:nth-child(2)::before {background:#8a510e;}
+[data-theme=light] :is(.modal-head,.modal-foot) {background:var(--toolbar);}
+[data-theme=light] #settings-body .field input:not([type=checkbox]),
+[data-theme=light] #settings-body select {
+  background:#fff;
+  border-color:var(--line);
+  color:var(--text);
+}

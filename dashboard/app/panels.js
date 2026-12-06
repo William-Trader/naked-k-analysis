@@ -4,6 +4,12 @@ import {
 } from './format.js';
 
 const $ = id => document.getElementById(id);
+const structureCN = value => ({
+  up: '上行', down: '下行', range: '区间', transition: '过渡', unknown: '未确定'
+})[value] || value || '—';
+const mtfCN = value => ({
+  aligned_up:'同向上行', aligned_down:'同向下行', mixed:'结构混合', neutral:'结构中性'
+})[value] || '—';
 
 function card(title, sub, body, cls = '') {
   return `<section class="card ${cls}">
@@ -15,26 +21,28 @@ function card(title, sub, body, cls = '') {
 function verdictCard(p) {
   const c = p.combined || {};
   const dir = c.direction || 'neutral';
-  const conf = c.confidence ?? 0;
+  const conf = c.confidence ?? null;
+  const votes = (c.intervals || []).filter(row => row.direction === dir && dir !== 'neutral').length;
+  const agreement = c.agreement === 'aligned' && votes < 2 ? '部分周期同向' : agreeCN(c.agreement);
   const rows = (c.intervals || []).map(x => {
     const col = x.direction === 'long' ? 'var(--up)' : x.direction === 'short' ? 'var(--down)' : 'var(--muted)';
     return `<div class="list-row"><span>${esc(x.interval)}</span>
       <span style="color:${col}">${dirCN(x.direction)} · ${x.confidence ?? '—'}</span>
-      <span class="muted">结构 ${esc(x.structure || '—')}</span></div>`;
+      <span class="muted">结构 ${esc(structureCN(x.structure))}</span></div>`;
   }).join('');
-  return card('综合研判', `${c.grade ? 'GRADE ' + c.grade : ''}`, `
+  return card('综合研判', c.grade ? '等级 ' + c.grade : '', `
     <div class="verdict">
       <div>
         <div class="v-dir ${dir}">${dirCN(dir)}</div>
         <div class="chips">
-          <span class="chip ${dir === 'long' ? 'long' : dir === 'short' ? 'short' : ''}">${agreeCN(c.agreement)}</span>
-          <span class="chip">${(p.mtf && p.mtf.label) || 'MTF —'}</span>
+          <span class="chip ${dir === 'long' ? 'long' : dir === 'short' ? 'short' : ''}">${esc(agreement)}</span>
+          <span class="chip">${mtfCN(p.mtf?.label)}</span>
         </div>
       </div>
-      <div class="v-meta">置信度<br><b style="font-size:18px;color:var(--gold)">${conf}</b> / 68<br>
+      <div class="v-meta">规则质量分<br><b style="font-size:18px;color:var(--gold)">${conf ?? '—'}</b><br>
         <span>${esc(p.name || p.symbol)}</span></div>
     </div>
-    <div class="conf"><i style="width:${Math.max(0, Math.min(100, conf))}%"></i></div>
+    <div class="conf" aria-label="规则质量分以 0–100 显示，算法上限依模式而异"><i style="width:${Math.max(0, Math.min(100, conf || 0))}%"></i></div>
     <div class="v-reasons">${(c.reasons || []).slice(0, 3).map(esc).join('<br>') || '等待更多结构信息'}</div>
     ${rows ? `<div style="margin-top:8px">${rows}</div>` : ''}
   `);
@@ -56,15 +64,16 @@ function multiTfCard(p) {
     const st = iv.stance || {};
     const tr = iv.trend || {};
     const col = st.direction === 'long' ? 'var(--up)' : st.direction === 'short' ? 'var(--down)' : 'var(--muted)';
-    return `<div class="list-row tf-row" data-act="right-interval" data-tf="${esc(String(tf))}" style="cursor:pointer">
+    return `<button class="list-row tf-row" data-act="right-interval" data-tf="${esc(String(tf))}">
       <span class="mono" style="min-width:34px;color:${tf === cur ? 'var(--gold)' : 'var(--text-dim)'}">${tf.toUpperCase()}</span>
       <span style="color:${col};min-width:44px">${dirCN(st.direction)}</span>
       <span class="mono">${st.confidence ?? '—'}</span>
-      <span class="muted">结构 ${esc((iv.structure || {}).state || '—')}</span>
+      <span class="muted">结构 ${esc(structureCN(iv.structure?.state))}</span>
       <span class="muted mono">${tr.score ?? '—'}</span>
-    </div>`;
+    </button>`;
   }).join('');
-  return card('多周期矩阵', `${order.length} 个周期`, rows || '<div class="empty">无周期</div>');
+  return card('多周期矩阵', `${order.length} 个周期`,
+    rows ? '<div class="list-row muted"><span>周期</span><span>方向</span><span>质量</span><span>结构</span><span>趋势分</span></div>' + rows : '<div class="empty">无周期</div>');
 }
 
 function planCard(p) {
@@ -91,7 +100,7 @@ function planCard(p) {
     </div>
     <div class="plan-foot">
       <span>R:R <b style="color:var(--gold)">${plan.rr ?? '—'}</b></span>
-      <span>置信 ${plan.confidence ?? '—'} · ${esc(plan.grade || '')}</span>
+      <span>质量 ${plan.confidence ?? '—'} · ${esc(plan.grade || '')}</span>
       <span>风险 ${plan.risk_pct ?? '—'}%</span>
     </div>
     <div class="plan-foot"><span>目标2 ${fmtPrice(plan.target2)}</span><span>失效 ${ttl}</span></div>
@@ -105,16 +114,13 @@ function planCard(p) {
   `);
 }
 
-function intervalCard(p) {
-  const order = p.interval_order || Object.keys(p.intervals || {});
-  const tf = order.includes(window.__nkaRightInterval) ? window.__nkaRightInterval : order[0];
+function intervalCard(p, tf) {
   const iv = (p.intervals || {})[tf];
   if (!iv) return card('周期分析', '', '<div class="empty">暂无周期数据</div>');
   const st = iv.stance || {};
   const f = iv.features || {};
   const struct = iv.structure || {};
   const pats = (iv.patterns || []).slice(0, 4);
-  const tabs = order.map(x => `<button data-act="right-interval" data-tf="${esc(String(x))}" class="${x === tf ? 'on' : ''}">${esc(String(x))}</button>`).join('');
   const patRows = pats.length ? pats.map(x => {
     const col = x.direction === 'bullish' ? 'var(--up)' : x.direction === 'bearish' ? 'var(--down)' : 'var(--muted)';
     const q = Math.max(0, Math.min(100, x.quality || 0));
@@ -122,15 +128,16 @@ function intervalCard(p) {
       <span class="ql"><i><b style="width:${q}%"></b></i><span class="mono">${q}</span></span></div>`;
   }).join('') : '<div class="empty">无标准形态，等待结构</div>';
   return card('周期分析', tf.toUpperCase(), `
-    <div class="itab">${tabs}</div>
+
     <div class="kv">
+      <div><span>趋势分 / 100</span><b>${fmt(iv.trend?.score, 1)}</b></div>
       <div><span>方向</span><b style="color:${st.direction === 'long' ? 'var(--up)' : st.direction === 'short' ? 'var(--down)' : 'var(--muted)'}">${dirCN(st.direction)}</b></div>
-      <div><span>结构</span><b>${esc(struct.state || '—')}</b></div>
+      <div><span>结构</span><b>${esc(structureCN(struct.state))}</b></div>
       <div><span>ADX</span><b>${fmt(f.adx, 1)}</b></div>
       <div><span>RSI</span><b>${fmt(f.rsi, 1)}</b></div>
       <div><span>ATR%</span><b>${fmt(f.atr_pct, 2)}</b></div>
       <div><span>VOL Z</span><b>${fmt(f.vol_z, 2)}</b></div>
-      <div><span>POS20</span><b>${Math.round((f.pos20 || 0) * 100)}%</b></div>
+      <div><span>20 根区间位置</span><b>${Number.isFinite(f.pos20) ? Math.round(f.pos20 * 100) + '%' : '—'}</b></div>
       <div><span>重叠</span><b>${fmt(f.overlap, 2)}</b></div>
     </div>
     <div style="margin-top:8px">${patRows}</div>
@@ -144,12 +151,12 @@ function levelsCard(p, tf) {
   const ann = iv.annotations || {};
   const lv = ann.levels || {};
   const rows = (arr, cls) => (arr || []).slice(0, 4).map(x => `
-    <div class="list-row">
+    <button class="list-row tf-row" data-act="focus-price" data-price="${esc(x.price)}">
       <span class="lv" style="color:${cls}">${fmtPrice(x.price)}</span>
       <span class="muted">${x.touches || 0} 次</span>
       <span class="muted">${x.distance_pct > 0 ? '+' : ''}${fmt(x.distance_pct, 2)}%</span>
       <span class="strength">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= (x.strength || 0) ? 'on' : ''}"></i>`).join('')}</span>
-    </div>`).join('');
+    </button>`).join('');
   return card('关键价位', tf.toUpperCase(), `
     <div class="muted" style="font-size:9.5px;letter-spacing:.1em;margin-bottom:3px">阻力 RESISTANCE</div>
     ${rows(lv.resistances, 'var(--resistance)') || '<div class="empty">—</div>'}
@@ -204,6 +211,11 @@ function eventsCard(p) {
 function systemCard(p, st) {
   const s = st.settings || {};
   const prof = p.params_profile || {};
+  const feed = (p.data_health || {}).intervals || {};
+  const states = Object.entries(feed).map(([tf, data]) =>
+    `<div><span>${esc(tf)} 收盘</span><b>${timeFull(data.last_closed_at)} · ${data.ready ? '可用' : '待恢复'}</b></div>`
+  ).join('');
+  const warning = p.cache_stale ? p.refresh_error : p.automation_paused;
   return card('数据与引擎', 'SYSTEM', `
     <div class="kv">
       <div><span>来源</span><b>${esc(p.source || '—')}</b></div>
@@ -214,7 +226,9 @@ function systemCard(p, st) {
       <div><span>周期模式</span><b>${s.mode === 'single' ? '单周期' : '多周期'}</b></div>
       <div><span>自动触发</span><b>${s.auto_trigger ? 'ON' : 'OFF'}</b></div>
       <div><span>推送</span><b>${s.auto_push ? 'QQ ON' : 'QQ OFF'}</b></div>
+      ${states}
     </div>
+    ${warning ? `<div class="feed-warning" role="status">${esc(warning)}</div>` : ''}
     <div class="muted" style="font-size:9.5px;margin-top:7px">计划由确定性引擎建立；LLM 只写解读与受限参数建议。</div>
   `);
 }
@@ -246,25 +260,90 @@ function spacetimeCard(p) {
   `);
 }
 
+const paSetups = { pullback: '趋势回踩', breakout: '区间突破',
+  failed_breakout: '假突破回归', legacy: '原价格行为' };
+const paProfiles = { legacy: '原价格行为', structure: '三类结构', pullback: '趋势回踩',
+  acceptance: '区间突破', rejection: '假突破回归', confirmed: '结构高质量', short_hold: '结构短持仓' };
+const paReasons = { warmup: '连续 4H 数据尚未够 160 根', gap: '热身窗口有时间缺口',
+  bad_range: '振幅或价格异常', configuration: '配置不可读取',
+  quality: '形态出现，质量条件未达标', conflict: '同一时点出现反向结构', no_setup: '没有满足条件的结构',
+  weak_trend: '趋势强度不足', no_ema_touch: '未回踩 EMA20', no_followthrough: '没有后续承接',
+  no_close_outside_range: '未在区间外收盘', no_sweep_and_reclaim: '没有扫荡后回到区间' };
+const paChecks = { original_stance: '原规则方向', strong_adx: 'ADX 强度', steep_slope: '均线斜率',
+  volume_confirmation: '量能', clean_overlap: '低重叠', body_followthrough: '实体跟进',
+  direction_alignment: '周期方向', strong_body: '实体强度', volume_expansion: '量能扩张',
+  controlled_range: '振幅控制', rejection_wick: '拒绝影线', rejection_strength: '收盘位置',
+  no_strong_countertrend: '反向趋势过滤', back_inside: '重新进入区间' };
+
+function priceActionCard(frame, settings) {
+  const evidence = frame?.price_action;
+  if (!evidence) return '';
+  if (!evidence.ready) return card('价格行为研究', '4H', `<div class="empty">${esc(paReasons[evidence.reason] || '暂无判断')}</div>`);
+  const active = settings.pa_shadow_profile || 'off';
+  const fallback = evidence.profiles?.confirmed ? 'confirmed' : Object.keys(evidence.profiles || {}).find(x => x !== 'legacy');
+  const requested = active === 'off' ? (fallback || 'legacy') : active;
+  const decision = evidence.profiles?.[requested];
+  const status = active === 'off' ? '仅查看' : '影子记录配置';
+  if (!decision) return '';
+  const levels = decision.setup ? `<div class="plan-levels">
+      <div class="lvl"><span>信号收盘</span><b>${fmtPrice(decision.reference_price)}</b></div>
+      <div class="lvl stop"><span>研究止损</span><b>${fmtPrice(decision.indicative_stop)}</b></div>
+      <div class="lvl tp"><span>研究目标</span><b>${fmtPrice(decision.indicative_target)}</b></div>
+    </div><div class="research-evidence-checks">
+    ${Object.entries(decision.checks || {}).map(([key, passed]) =>
+      `<span class="chip ${passed ? 'long' : ''}">${esc(paChecks[key] || key)} ${passed ? '✓' : '—'}</span>`).join('')}
+    </div>` : `<div class="empty">${esc(paReasons[decision.reason] || '暂无方向')}</div>`;
+  const lines = ['pullback', 'breakout', 'failed_breakout'].map(key =>
+    `<div class="list-row"><span>${paSetups[key]}</span><span class="muted">${esc(paReasons[evidence.blocked?.[key]] || '检测到')}</span></div>`
+  ).join('');
+  return card('价格行为研究', status, `<div class="research-evidence-head">
+    <b>${esc(evidence.profile_labels?.[requested] || paProfiles[requested] || requested)}</b>
+    <span>${decision.setup ? esc(paSetups[decision.setup] + ' · ' + dirCN(decision.side)) : '等待'}</span>
+  </div>${levels}
+  <div class="research-evidence-head muted">前 20 根区间 ${fmtPrice(evidence.range[0])} – ${fmtPrice(evidence.range[1])}</div>
+  ${lines}`);
+}
+
+function annotationPanel(frame) {
+  const events = frame?.annotations?.price_action_events || [];
+  return `<div class="card"><div class="card-h"><b>价格行为标注</b><span>收盘确认</span></div>
+    <div class="card-b annotation-list">
+    ${events.length ? events.slice(-18).reverse().map(event => `
+      <button class="tf-row annotation-row" data-act="focus-chart-event" data-time="${event.t}" data-price="${event.price}">
+        <b class="${event.side > 0 ? 'radar-positive' : 'radar-negative'}">${esc(event.label)} · ${event.side > 0 ? '多' : '空'}</b>
+        <small>${esc(timeFull(event.t))} · 结构位 ${fmtPrice(event.price)}</small>
+      </button>`).join('') : '<p class="radar-empty">当前图表暂无已确认事件。</p>'}</div></div>`;
+}
+
 export function renderPanels(el, st) {
   const p = st.symbols[st.active];
+  const frame = st.currentChart;
+  const period = st.interval;
+  window.__nkaRightInterval = period;
+  const mode = st.panel || 'verdict';
+  const analysis = p?.interval_order?.map(t => t.toUpperCase()).join(' / ') || '—';
+  $('side-sub').textContent = `图表 ${period.toUpperCase()} · 分析 ${analysis}`;
+  if (mode === 'events') {
+    el.innerHTML = annotationPanel(frame);
+    return;
+  }
   if (!p || p.error) {
+    if (mode === 'structure' && frame) {
+      const view = { intervals: { [period]: frame } };
+      el.innerHTML = intervalCard(view, period) + priceActionCard(frame, st.settings) + levelsCard(view, period);
+      return;
+    }
     el.innerHTML = `<div class="skeleton-card">${p ? '数据不可用：' + esc(p.error) : '加载中…'}</div>`;
     return;
   }
-  const order = p.interval_order || Object.keys(p.intervals || {});
-  const tf = order.includes(window.__nkaRightInterval) ? window.__nkaRightInterval : order[0];
-  window.__nkaRightInterval = tf;
-  el.innerHTML = [
-    verdictCard(p),
-    multiTfCard(p),
-    planCard(p),
-    intervalCard(p),
-    levelsCard(p, tf),
-    llmCard(p, st),
-    spacetimeCard(p),
-    eventsCard(p),
-    systemCard(p, st)
-  ].join('');
-  $('side-sub').textContent = `${st.interval.toUpperCase()} 图 · ${tf.toUpperCase()} 分析 · ${p.name || p.symbol}`;
+  if (mode === 'structure') {
+    const view = frame ? { ...p, intervals: { ...p.intervals, [period]: frame } } : p;
+    el.innerHTML = intervalCard(view, period) + priceActionCard(frame, st.settings) + levelsCard(view, period) + spacetimeCard(p);
+  } else if (mode === 'plans') {
+    el.innerHTML = planCard(p) + eventsCard(p);
+  } else if (mode === 'system') {
+    el.innerHTML = systemCard(p, st) + llmCard(p, st);
+  } else {
+    el.innerHTML = verdictCard(p) + multiTfCard(p);
+  }
 }

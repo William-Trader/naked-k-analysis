@@ -1,0 +1,15 @@
+{
+  "base": "https://data-api.binance.vision/api/v3/klines",
+  "start": 1791158400000,
+  "end": 1793577600000,
+  "files": {
+    "BTCUSDT_1m.json.gz": {
+      "rows": 40320,
+      "sha256": "5f497fd994feefbbdbb8c32926df5dd1eb466aa5f2d1a0d7c8e4cccbad89c97d"
+    },
+    "ETHUSDT_1m.json.gz": {
+      "rows": 40320,
+      "sha256": "516fb5d143254a950a001904ca55d348e2df1c1d6bed7381313070d4566f7556"
+    }
+  }
+}

@@ -23,8 +23,8 @@ import os
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from . import annotations, multi, symbol_params
-from .bars import closed_bars, profile_series
+from . import annotations, multi, price_action, strategy_lab, symbol_params
+from .bars import INTERVAL_MS, closed_bars, profile_series
 from .features import features_from_klines, ema
 from .fetch import klines
 from .location import session_levels
@@ -101,8 +101,8 @@ def _pattern_states(symbol):
 
 
 def analyze_interval(symbol: str, interval: str, ks_raw, params: dict,
-                     mtf: dict | None = None, day_ks=None) -> dict:
-    ks = closed_bars(ks_raw, interval)
+                     mtf: dict | None = None, day_ks=None, *, now_ms=None, track_history=True) -> dict:
+    ks = closed_bars(ks_raw, interval, now_ms)
     if len(ks) < 60:
         raise ValueError("need >=60 closed bars for %s %s" % (symbol, interval))
     f = features_from_klines(ks, interval)
@@ -131,19 +131,21 @@ def analyze_interval(symbol: str, interval: str, ks_raw, params: dict,
         sb = signalbar_score(bar, prev, pdir, f.get("pos20")) if pdir else {}
     except Exception:
         sb = {}
-    try:
-        import os
-        db = os.environ.get("NK_PATTERN_DB") or os.path.join(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-            "patterns.db")
-        track_patterns(symbol, pats.get("patterns") or [], db, f["price"])
-    except Exception:
-        pass
+    if track_history:
+        try:
+            import os
+            db = os.environ.get("NK_PATTERN_DB") or os.path.join(
+                os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                "patterns.db")
+            track_patterns(symbol, pats.get("patterns") or [], db, f["price"])
+        except Exception:
+            pass
     overlays = annotations.build(ks, f, pats.get("patterns") or [], struct, interval)
+    overlays["price_action_events"] = strategy_lab.chart_marks(ks)
     closes = [float(k[4]) for k in ks]
     session = {}
     try:
-        session = session_levels(closed_bars(day_ks or [], "1d"))
+        session = session_levels(closed_bars(day_ks or [], "1d", now_ms))
     except Exception:
         session = {}
     return {
@@ -168,13 +170,14 @@ def analyze_interval(symbol: str, interval: str, ks_raw, params: dict,
         },
         "stance": st,
         "trend": tr,
+        **({"price_action": price_action.inspect(ks, params)} if interval == "4h" else {}),
         "structure": struct,
         "regime": reg,
         "patterns": (pats.get("patterns") or [])[:8],
         "primary_pattern": pats.get("primary"),
         "secondary_pattern": pats.get("secondary"),
         "pattern_context": pats.get("context"),
-        "pattern_states": _pattern_states(symbol),
+        "pattern_states": _pattern_states(symbol) if track_history else [],
         "bar": bar,
         "signalbar": sb,
         "annotations": overlays,
@@ -200,14 +203,31 @@ _BARS_PER_DAY = {"1d": 1, "4h": 6, "1h": 24, "30m": 48, "15m": 96,
 def _summary_24h(ks, price, interval: str = "15m"):
     if not ks:
         return {"change24h": 0.0, "high24h": price, "low24h": price}
-    # 96 bars is exactly 24h only for 15m; on 4h it silently meant 16 days.
-    bars = _BARS_PER_DAY.get(interval, 96)
-    recent = ks[-min(len(ks), bars):]
-    hi = max(float(k[2]) for k in recent)
-    lo = min(float(k[3]) for k in recent)
-    ref = float(recent[0][1]) if recent else price
-    chg = (price - ref) / ref * 100.0 if ref else 0.0
-    return {"change24h": round(chg, 3), "high24h": hi, "low24h": lo}
+    step = INTERVAL_MS[interval]
+    end_at = int(ks[-1][0]) + step
+    target = end_at - 86_400_000
+    recent = [bar for bar in ks if int(bar[0]) + step > target]
+    benchmark = next((bar for bar in reversed(ks) if int(bar[0]) + step <= target), None)
+    ref = float(benchmark[4]) if benchmark else None
+    close = float(ks[-1][4])
+    return {
+        "change24h": round((close / ref - 1) * 100, 3) if ref else None,
+        "high24h": max(float(k[2]) for k in recent),
+        "low24h": min(float(k[3]) for k in recent),
+        "start_at": int(benchmark[0]) + step if benchmark else None,
+        "end_at": end_at,
+        "period": interval,
+        "approximate": benchmark is not None and (int(benchmark[0]) + step != target),
+    }
+
+
+def chart_interval(symbol: str, interval: str) -> dict:
+    """Single chart frame. Never creates a plan or writes pattern history."""
+    now = int(time.time() * 1000)
+    kl = klines(symbol, interval, LIMITS[interval])
+    values = analyze_interval(symbol, interval, kl, symbol_params.get(symbol),
+                              now_ms=now, track_history=False)
+    return {"symbol": symbol, "interval": interval, "as_of": now, "data": values}
 
 
 def analyze_symbol(symbol: str, intervals=None, params: dict | None = None,
@@ -228,7 +248,7 @@ def analyze_symbol(symbol: str, intervals=None, params: dict | None = None,
     raw, errors = {}, {}
     for tf, fut in futs.items():
         try:
-            raw[tf] = closed_bars(fut.result(), tf)
+            raw[tf] = closed_bars(fut.result(), tf, now)
         except Exception as e:
             errors[tf] = str(e)[:160]
     if not any(raw.get(tf) for tf in ivs):
@@ -296,18 +316,32 @@ def analyze_symbol(symbol: str, intervals=None, params: dict | None = None,
     for tf in ivs:
         try:
             out_ivs[tf] = analyze_interval(symbol, tf, raw.get(tf) or [],
-                                           p, mtf, raw.get("1d"))
+                                           p, mtf, raw.get("1d"), now_ms=now)
         except Exception as e:
             out_ivs[tf] = {"interval": tf, "error": str(e)[:200],
                            "candles": [], "stance": {"direction": "neutral"},
                            "annotations": {"patterns": [], "levels": {}}}
+    provider = resolve(symbol)[0]
+    quality = {}
+    for tf, interval in out_ivs.items():
+        candles = interval["candles"]
+        step = INTERVAL_MS[tf]
+        elapsed = (now - candles[-1]["t"] - step) // 1000 if candles else None
+        distances = [right["t"] - left["t"] for left, right in zip(candles, candles[1:])]
+        quality[tf] = {
+            "last_closed_at": candles[-1]["t"] + step if candles else None,
+            "age_seconds": elapsed,
+            "gap_count": sum(distance > step for distance in distances),
+            "out_of_order": sum(distance <= 0 for distance in distances),
+            "ready": bool(candles and all(distance > 0 for distance in distances)
+                          and (provider != "binance" or elapsed <= 2 * step / 1000)),
+        }
     combined = multi.combine(out_ivs, mode="multi" if len(ivs) > 1 else "single")
     primary = out_ivs.get("4h") or out_ivs.get(ivs[0]) or {}
     price = primary.get("price") or 0.0
     m = meta(symbol)
     _summ_tf = "15m" if raw.get("15m") else ivs[0]
     summ = _summary_24h(raw.get(_summ_tf) or [], price, _summ_tf)
-    provider = resolve(symbol)[0]
     return {
         "symbol": symbol,
         "name": m.get("name") or symbol,
@@ -322,7 +356,10 @@ def analyze_symbol(symbol: str, intervals=None, params: dict | None = None,
         "change24h": summ["change24h"],
         "high24h": summ["high24h"],
         "low24h": summ["low24h"],
+        "change_window": {k: v for k, v in summ.items() if k not in ("change24h", "high24h", "low24h")},
         "intervals": out_ivs,
+        "data_health": {"ready": all(item["ready"] for item in quality.values()),
+                        "intervals": quality},
         "interval_order": ivs,
         "combined": combined,
         "mtf": mtf,

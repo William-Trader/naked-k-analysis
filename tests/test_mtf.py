@@ -19,7 +19,7 @@ class TestMtf(unittest.TestCase):
         down = [K(200 - i, 199 - i) for i in range(80)]
         def fake(symbol, tf, limit):
             return up if tf in ("1d", "4h") else down
-        out = alignment("BTCUSDT", klines_fn=fake, now_ms=0)
+        out = alignment("BTCUSDT", klines_fn=fake, now_ms=86_400_000)
         self.assertEqual(out["alignment"], 1)
         self.assertEqual(out["label"], "mixed")
 

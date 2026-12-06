@@ -76,9 +76,11 @@ def _run_send(args: list, cfg: dict | None):
     """
     host = transport_host(cfg)
     if host:
+        if host.startswith("-") or any(char.isspace() for char in host):
+            raise ValueError("invalid SSH gateway host")
         remote = "openclaw " + " ".join(shlex.quote(a) for a in args)
         cmd = ["ssh", "-T", "-o", "BatchMode=yes", "-o",
-               "StrictHostKeyChecking=no", host, remote]
+               "StrictHostKeyChecking=accept-new", "--", host, remote]
     else:
         cmd = [cli_path()] + args
     return subprocess.run(cmd, capture_output=True, text=True, timeout=90)
@@ -193,8 +195,6 @@ def push_outbox(db_path: str, cfg: dict | None = None, dry_run: bool = False,
     except ValueError as e:
         return [{"status": "invalid_target", "error": str(e)}]
     out = []
-    now_hour = time.localtime().tm_hour
-    now_ms = int(time.time() * 1000)
     max_age = int((cfg or {}).get("max_alert_age_min", 30) or 0) * 60_000
     max_attempts = int(cfg.get("max_push_attempts", 5) or 5)
     for row in store.outbox_pending(db_path, limit):
@@ -202,27 +202,44 @@ def push_outbox(db_path: str, cfg: dict | None = None, dry_run: bool = False,
         if dry_run:
             out.append({"id": oid, "status": "dry", "text": row.get("text", "")[:120]})
             continue
+        lease = store.outbox_claim(db_path, oid)
+        if lease is None:
+            continue
+        now_ms = int(time.time() * 1000)
+        if row.get("expires_at") and (now_ms >= row["expires_at"]
+                                      or not cfg.get("decision_enabled")
+                                      or not cfg.get("decision_push")):
+            store.outbox_mark(db_path, oid, "stale", "decision delivery window ended",
+                              attempted=False, lease=lease)
+            out.append({"id": oid, "status": "stale_skip"})
+            continue
+        now_hour = time.localtime().tm_hour
         # Explicit urgent flag (set by state switches / triggers / errors)
         # plus the legacy keyword fallback for older outbox rows.
-        urgent = bool(row.get("urgent")) or any(
+        urgent = bool(row.get("urgent")) or (not row.get("expires_at") and any(
             k in (row.get("text") or "")
-            for k in ("止损离场", "结构失效", "计划超时"))
+            for k in ("止损离场", "结构失效", "计划超时")))
         # Quiet hours must defer, not destroy. The old code checked staleness
         # BEFORE the quiet gate, so messages born at 23:00 died at 23:30 and
         # the same 20 pending rows blocked the queue as head-of-line.
         if _quiet(now_hour, cfg) and not urgent:
             store.outbox_mark(db_path, oid, "pending", "quiet_hours",
-                              next_attempt_at=now_ms + 5 * 60_000)
+                              next_attempt_at=now_ms + 5 * 60_000,
+                              attempted=False, lease=lease)
             out.append({"id": oid, "status": "quiet_skip"})
             continue
-        if max_age and row.get("created_at") and \
-                now_ms - int(row["created_at"]) > max_age and not urgent:
-            store.outbox_mark(db_path, oid, "stale", "expired after quiet hours")
+        deferred = row.get("last_error") == "quiet_hours"
+        retry = bool(row.get("attempts"))
+        if max_age and row.get("created_at") and not (urgent or deferred or retry) and \
+                now_ms - int(row["created_at"]) > max_age:
+            store.outbox_mark(db_path, oid, "stale", "delivery window expired",
+                              attempted=False, lease=lease)
             out.append({"id": oid, "status": "stale_skip"})
             continue
         if not target:
             store.outbox_mark(db_path, oid, "pending", "no_target",
-                              next_attempt_at=now_ms + 60_000)
+                              next_attempt_at=now_ms + 60_000,
+                              attempted=False, lease=lease)
             out.append({"id": oid, "status": "no_target"})
             continue
         args = ["message", "send", "--channel", "qqbot",
@@ -235,20 +252,20 @@ def push_outbox(db_path: str, cfg: dict | None = None, dry_run: bool = False,
         except Exception as e:
             rc, err = -1, str(e)[:200]
         if rc == 0:
-            store.outbox_mark(db_path, oid, "sent")
+            store.outbox_mark(db_path, oid, "sent", lease=lease)
             out.append({"id": oid, "status": "sent"})
             continue
         attempts = int(row.get("attempts") or 0) + 1
         if attempts >= max_attempts:
             # Genuinely terminal, but now with the reason persisted.
-            store.outbox_mark(db_path, oid, "failed", err)
+            store.outbox_mark(db_path, oid, "failed", err, lease=lease)
             new_status = "failed"
         else:
             # One transient exception used to permanently kill the message:
             # outbox_pending() only selects status='pending'.
             backoff = min(300_000, 15_000 * (2 ** min(attempts, 5)))
             store.outbox_mark(db_path, oid, "pending", err,
-                              next_attempt_at=now_ms + backoff)
+                              next_attempt_at=int(time.time() * 1000) + backoff, lease=lease)
             new_status = "pending"
         out.append({"id": oid, "status": new_status, "attempts": attempts,
                     "err": err})

@@ -46,6 +46,11 @@ def admit(primary: dict) -> tuple[bool, str]:
     """Return (allowed, reason). Applied to the primary (4h) analysis block."""
     if not enabled():
         return True, ""
+    return check(primary)
+
+
+def check(primary: dict) -> tuple[bool, str]:
+    """Evaluate the existing gate without consulting runtime settings."""
     f = primary.get("features") or {}
     adx = f.get("adx", f.get("adx14"))
     if adx is None or float(adx) < ADX_MIN:

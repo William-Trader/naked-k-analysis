@@ -35,3 +35,11 @@ id_rsa*
 !research/data/
 !research/data/*.json.gz
 !research/data/manifest.json
+
+!research/data/forward_audit/
+!research/data/forward_audit/*.json.gz
+!research/data/forward_audit/manifest.json
+
+!research/data/transfer_pa/
+!research/data/transfer_pa/*.json.gz
+!research/data/transfer_pa/manifest.json

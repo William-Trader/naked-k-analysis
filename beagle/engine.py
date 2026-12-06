@@ -22,15 +22,17 @@ arrival" is deliberate: a price touch alone is not a trade.
 from __future__ import annotations
 
 import json
+import math
 import os
+import sqlite3
 import threading
 import time
 
-from nakedk import analysis, llm, plans as planlib, research_gate, symbol_params
+from nakedk import analysis, llm, plans as planlib, price_action, research_gate, symbol_params
 from nakedk.fetch import klines
 from nakedk.markets import meta
 
-from . import push, store
+from . import pa_shadow, push, store
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SETTINGS_PATH = os.environ.get("NK_SETTINGS", os.path.join(ROOT, "state", "settings.json"))
@@ -69,6 +71,13 @@ DEFAULTS = {
     # them and push.py always used hard-coded 30 / 5.
     "max_alert_age_min": 30,
     "max_push_attempts": 5,
+    "pa_shadow_profile": "off",
+    "decision_enabled": False,
+    "decision_llm": False,
+    "decision_push": False,
+    "decision_push_hour": 4,
+    "decision_calls_hour": 12,
+    "decision_calls_day": 60,
 }
 
 PUSH_EVENTS = {"armed", "triggered", "confirmed", "tp1", "tp2", "stopped",
@@ -105,48 +114,56 @@ def save_settings(patch: dict, path=None) -> dict:
             if k in DEFAULTS:
                 s[k] = v
         s = _sanitise(s)
-        try:
-            os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
-            tmp = p + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as fh:
-                json.dump(s, fh, ensure_ascii=False, indent=2)
-            os.replace(tmp, p)
-        except Exception:
-            pass
+        os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
+        tmp = p + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(s, fh, ensure_ascii=False, indent=2)
+        os.replace(tmp, p)
         return s
 
 
 def _sanitise(s: dict) -> dict:
-    syms = [str(x).strip().upper() for x in (s.get("active_symbols") or [])
-            if str(x).strip()]
-    syms = list(dict.fromkeys(syms))
-    mx = max(1, min(24, int(s.get("max_symbols") or 6)))
-    s["max_symbols"] = mx
-    s["active_symbols"] = syms[:mx]
-    ivs = [x for x in (s.get("intervals") or []) if x in ("1d", "4h", "1h", "30m", "15m")]
-    if not ivs:
-        ivs = ["4h", "15m"]
+    def bounded(key, low, high):
+        try:
+            return max(low, min(high, int(s.get(key))))
+        except (TypeError, ValueError, OverflowError):
+            return DEFAULTS[key]
+
+    s["max_symbols"] = bounded("max_symbols", 1, 24)
+    supplied = s.get("active_symbols")
+    if not isinstance(supplied, list):
+        supplied = DEFAULTS["active_symbols"]
+    syms = [x.strip().upper() for x in supplied if isinstance(x, str) and x.strip()]
+    s["active_symbols"] = list(dict.fromkeys(syms))[:s["max_symbols"]]
+    allowed = ("1d", "4h", "1h", "30m", "15m")
+    supplied = s.get("intervals")
+    ivs = [x for x in supplied if x in allowed] if isinstance(supplied, list) else []
+    single = s.get("single_interval")
+    s["single_interval"] = single if single in allowed else DEFAULTS["single_interval"]
     s["mode"] = "single" if s.get("mode") == "single" else "multi"
-    s["intervals"] = ivs if s["mode"] == "multi" else [s.get("single_interval") or "4h"]
-    s["single_interval"] = s.get("single_interval") or "4h"
-    s["analysis_ttl_min"] = max(2, min(240, int(s.get("analysis_ttl_min") or 30)))
-    s["trigger_seconds"] = max(5, min(300, int(s.get("trigger_seconds") or 20)))
-    s["max_open_plans"] = max(1, min(8, int(s.get("max_open_plans") or 2)))
+    s["intervals"] = ([s["single_interval"]] if s["mode"] == "single"
+                      else list(dict.fromkeys(ivs)) or list(DEFAULTS["intervals"]))
+    s["analysis_ttl_min"] = bounded("analysis_ttl_min", 2, 240)
+    s["trigger_seconds"] = bounded("trigger_seconds", 5, 300)
+    s["max_open_plans"] = bounded("max_open_plans", 1, 8)
+    s["decision_push_hour"] = bounded("decision_push_hour", 1, 30)
+    s["decision_calls_hour"] = bounded("decision_calls_hour", 1, 120)
+    s["decision_calls_day"] = bounded("decision_calls_day", 1, 1000)
     s["qq_target"] = str(s.get("qq_target") or "").strip()[:200]
     s["push_ssh"] = str(s.get("push_ssh") or "").strip()[:120]
-    s["plan_rearm_cooldown_min"] = max(0, min(1440, int(s.get("plan_rearm_cooldown_min") or 240)))
-    s["push_dedupe_min"] = max(0, min(1440, int(s.get("push_dedupe_min") or 240)))
-    qh = s.get("quiet_hours") or [23, 8]
-    if isinstance(qh, list) and len(qh) == 2:
-        s["quiet_hours"] = [int(qh[0]) % 24, int(qh[1]) % 24]
+    s["plan_rearm_cooldown_min"] = bounded("plan_rearm_cooldown_min", 0, 1440)
+    s["push_dedupe_min"] = bounded("push_dedupe_min", 0, 1440)
+    quiet = s.get("quiet_hours")
+    if isinstance(quiet, list) and len(quiet) == 2 and all(type(x) is int for x in quiet):
+        s["quiet_hours"] = [x % 24 for x in quiet]
     else:
-        s["quiet_hours"] = [23, 8]
+        s["quiet_hours"] = list(DEFAULTS["quiet_hours"])
     s["push_armed"] = bool(s.get("push_armed"))
     # Reject wrong types instead of persisting them: a string "yes" was
     # truthy for auto_trigger and a non-numeric level_proximity_atr silently
     # disabled level_watch (TypeError swallowed by the loop's bare except).
     for key in ("auto_analyze", "auto_trigger", "auto_push", "llm_annotate",
-                "llm_autotune", "push_armed"):
+                "llm_autotune", "push_armed", "decision_enabled", "decision_llm", "decision_push"):
         v = s.get(key)
         s[key] = v if isinstance(v, bool) else bool(DEFAULTS[key])
     try:
@@ -165,6 +182,16 @@ def _sanitise(s: dict) -> dict:
             s[key] = max(lo, min(hi, int(s.get(key))))
         except (TypeError, ValueError):
             s[key] = DEFAULTS[key]
+    shadow = s.get("pa_shadow_profile")
+    if not isinstance(shadow, str):
+        s["pa_shadow_profile"] = "off"
+    elif shadow != "off":
+        try:
+            _, available, _ = price_action.server_protocol()
+            if shadow not in available:
+                s["pa_shadow_profile"] = "off"
+        except (OSError, KeyError, TypeError, ValueError):
+            s["pa_shadow_profile"] = "off"
     return s
 
 
@@ -295,10 +322,11 @@ def build_plan(symbol: str, payload: dict, params: dict, settings: dict,
         "primary_pattern": pat,
         "reasons": st.get("reasons") or [],
     }
-    invalidation = ("4h 收盘跌破 %.4f" % stop) if side == "long" else \
-                   ("4h 收盘突破 %.4f" % stop)
+    primary_interval = primary.get("interval") or "4h"
+    breach = "跌破" if side == "long" else "突破"
+    invalidation = f"{primary_interval.upper()} 收盘{breach} {stop:.4f}"
     p = planlib.build(
-        symbol, primary.get("interval") or "4h", side,
+        symbol, primary_interval, side,
         price=price, atr=float(atr), trigger=trigger, stop=stop,
         target1=target1, target2=target2, setup=setup,
         confidence=combined.get("confidence") or 50,
@@ -462,9 +490,6 @@ def _plan_text(plan: dict, event: dict, payload: dict | None = None) -> str:
 # market state notifications (trend / structure / regime switches)
 # ---------------------------------------------------------------------------
 
-_LAST_MARKET_SIG: dict[str, dict] = {}
-
-
 def _market_signature(payload: dict) -> dict:
     """The four observable states that define a market regime switch."""
     ivs = payload.get("intervals") or {}
@@ -510,45 +535,43 @@ def notify_market_state(symbol: str, payload: dict, settings: dict,
         return []
     if "state_change" not in (settings.get("push_severity") or []):
         return []
-    sig = _market_signature(payload)
-    prev = _LAST_MARKET_SIG.get(symbol)
-    if prev is None:
-        raw = store.latest_market_state(db_path, symbol)
-        try:
-            prev = json.loads(raw) if raw else None
-        except Exception:
-            prev = None
-    _LAST_MARKET_SIG[symbol] = sig
     now = int(time.time() * 1000)
-    if prev is None:
-        store.add_market_event(db_path, symbol, "baseline", "",
-                               json.dumps(sig, sort_keys=True), now,
-                               "初始状态基线（不推送）")
-        return []
-    changes = ["%s: %s → %s" % (k, prev.get(k), sig.get(k))
-               for k in ("direction", "structure", "regime", "mtf")
-               if prev.get(k) != sig.get(k)]
-    if not changes:
-        return []
-    old_s = json.dumps(prev, sort_keys=True)
-    new_s = json.dumps(sig, sort_keys=True)
-    cooldown = int(settings.get("state_change_cooldown_min") or 60) * 60_000
-    if store.recent_market_event(db_path, symbol, "state_change",
-                                 old_s, new_s, now - cooldown):
-        return []
-    eid = store.add_market_event(db_path, symbol, "state_change",
-                                 old_s, new_s, now, "；".join(changes))
-    if eid:
-        store.outbox_add(db_path, -int(eid), "qq",
-                         _state_text(symbol, payload, changes),
-                         dedupe_min=int(settings.get("push_dedupe_min") or 0),
-                         urgent=1)
-    return changes
+    return store.commit_market_state(
+        db_path, symbol, _market_signature(payload), int(payload.get("as_of") or now),
+        cooldown_ms=int(settings.get("state_change_cooldown_min", 60)) * 60_000,
+        render=lambda changes: _state_text(symbol, payload, changes),
+        dedupe_min=int(settings.get("push_dedupe_min") or 0),
+    )
 
 
 # ---------------------------------------------------------------------------
 # analysis + plan refresh
 # ---------------------------------------------------------------------------
+
+def _transition_plan(db_path, previous, plan, event, settings, payload=None,
+                     push_type=None, urgent=False):
+    push_type = push_type or event["type"]
+    notify = (push_type in (settings.get("push_severity") or [])
+              or (push_type == "armed" and settings.get("push_armed")))
+    message = None
+    if notify:
+        message = lambda stored, audited: _plan_text(stored, audited, payload)
+    return store.commit_plan(
+        db_path, plan, expected=previous, event=event, message=message,
+        dedupe_min=int(settings.get("push_dedupe_min") or 0), urgent=urgent,
+        max_open=settings.get("max_open_plans"),
+    )
+
+
+def void_plan(db_path, plan, price=None, settings=None):
+    if plan.get("status") not in store.ACTIVE_STATUSES:
+        return plan
+    event = {"type": "void", "price": price, "ts": int(time.time() * 1000),
+             "to_status": "void", "reason": "用户手动作废", "outcome": "manual"}
+    updated = _transition_plan(db_path, plan, planlib.apply(plan, event), event,
+                               settings or load_settings(), push_type="invalidated", urgent=True)
+    return updated or store.get_plan(db_path, plan["id"])
+
 
 def analyze_symbol(symbol: str, settings: dict | None = None, db_path: str = DB_PATH,
                    force_plan: bool = True) -> dict:
@@ -559,6 +582,20 @@ def analyze_symbol(symbol: str, settings: dict | None = None, db_path: str = DB_
     payload = analysis.analyze_symbol(symbol, ivs, params, prof.get("version") or 0)
     _LAST_ANALYSIS[symbol] = int(time.time() * 1000)
     _LAST_PAYLOAD[symbol] = payload
+    if (payload.get("data_health") or {}).get("ready") is False:
+        payload["plan"] = store.active_plan(db_path, symbol)
+        payload["automation_paused"] = "周期行情缺失、乱序或延迟"
+        return payload
+    shadow = s.get("pa_shadow_profile", "off")
+    if shadow != "off" and payload.get("provider") == "binance":
+        primary = payload.get("intervals", {}).get("4h") or {}
+        evidence = primary.get("price_action") or {}
+        if evidence.get("ready"):
+            try:
+                pa_shadow.observe(db_path, symbol, primary, shadow, evidence["protocol_hash"],
+                                  int(payload.get("params_version") or 0), int(time.time() * 1000))
+            except (OSError, ValueError, sqlite3.Error):
+                payload["research_log_error"] = "影子记录暂不可写"
     # Trend / structure / regime switches are first-class notifications.
     try:
         notify_market_state(symbol, payload, s, db_path)
@@ -572,7 +609,7 @@ def analyze_symbol(symbol: str, settings: dict | None = None, db_path: str = DB_
     cand = build_plan(symbol, payload, params, s)
     now = int(time.time() * 1000)
     if cand and not active:
-        cooldown = int(s.get("plan_rearm_cooldown_min") or 240) * 60_000
+        cooldown = int(s.get("plan_rearm_cooldown_min", 240)) * 60_000
         # symbol-level cooling: side-scoped lookup let a direction flip bypass
         # the 240min re-arm cooldown entirely (long void -> short armed).
         if cooldown and store.recent_void_plan(db_path, symbol, None, now - cooldown):
@@ -582,22 +619,20 @@ def analyze_symbol(symbol: str, settings: dict | None = None, db_path: str = DB_
         if active and active.get("status") in ("armed",) and \
                 active.get("side") == cand.get("side"):
             # refresh levels in place, keep the same lifecycle
+            revised = dict(active)
             for k in ("trigger", "trigger_mode", "stop", "target1", "target2",
                       "confidence", "grade", "rr", "invalidation", "ttl_at",
                       "snapshot", "atr", "setup"):
-                active[k] = cand.get(k)
-            active["updated_at"] = now
-            active["version"] = int(active.get("version") or 1) + 1
-            plan = store.save_plan(db_path, active)
+                revised[k] = cand.get(k)
+            # A reanalysis may improve levels, but cannot extend an existing TTL.
+            revised["ttl_at"] = active.get("ttl_at")
+            plan = (store.commit_plan(db_path, revised, expected=active)
+                    or store.active_plan(db_path, symbol))
         elif not active:
-            plan = store.save_plan(db_path, cand)
             ev = {"type": "armed", "price": cand.get("entry_ref"),
-                  "ts": now, "plan_id": plan["id"], "symbol": symbol,
-                  "side": cand["side"], "to_status": "armed"}
-            eid = store.add_plan_event(db_path, plan, ev,
-                                       planlib.event_key(plan, ev))
-            if eid and (s.get("push_armed") or "armed" in (s.get("push_severity") or [])):
-                store.outbox_add(db_path, eid, "qq", _plan_text(plan, ev, payload), dedupe_min=int(s.get("push_dedupe_min") or 0))
+                  "ts": now, "symbol": symbol, "side": cand["side"], "to_status": "armed"}
+            plan = (_transition_plan(db_path, None, cand, ev, s, payload)
+                    or store.active_plan(db_path, symbol))
         else:
             plan = active
     elif active and active.get("status") == "armed":
@@ -606,12 +641,10 @@ def analyze_symbol(symbol: str, settings: dict | None = None, db_path: str = DB_
             ev = {"type": "invalidated", "price": payload.get("price"),
                   "ts": now, "reason": "分析方向翻转", "to_status": "void",
                   "outcome": "invalidated"}
-            plan = planlib.apply(active, ev)
-            plan = store.save_plan(db_path, plan)
-            eid = store.add_plan_event(db_path, plan, ev, planlib.event_key(plan, ev))
-            if eid:
-                store.outbox_add(db_path, eid, "qq", _plan_text(plan, ev, payload), dedupe_min=int(s.get("push_dedupe_min") or 0))
-            store.record_plan_signal(db_path, plan)
+            updated = _transition_plan(db_path, active, planlib.apply(active, ev), ev, s, payload)
+            if updated:
+                store.record_plan_signal(db_path, updated)
+            plan = store.active_plan(db_path, symbol)
     if plan:
         described = planlib.describe(plan)
         ev_type = {"armed": "armed", "triggered": "triggered",
@@ -660,27 +693,28 @@ def refresh_plan(symbol: str, settings: dict | None = None,
     plan = store.active_plan(db_path, symbol)
     if not plan or plan.get("status") != "triggered":
         return plan
+    expiry = planlib.expiry_event(plan, int(time.time() * 1000))
+    if expiry:
+        updated = _transition_plan(db_path, plan, planlib.apply(plan, expiry), expiry,
+                                   s, urgent=True)
+        return updated or store.get_plan(db_path, plan["id"])
     payload = _confirm_payload(symbol, s, db_path)
+    if (payload.get("data_health") or {}).get("ready") is False:
+        raise RuntimeError("确认所需周期的行情不可用")
     dec = planlib.confirm(plan, _ctx_from(payload, plan))
     now = int(time.time() * 1000)
-    if dec["ok"]:
+    expiry = planlib.expiry_event(plan, now)
+    if expiry:
+        ev = expiry
+    elif dec["ok"]:
         ev = {"type": "confirmed", "price": payload.get("price"), "ts": now,
               "to_status": "confirmed", "reason": "上下文确认"}
-        plan = planlib.apply(plan, ev)
-        plan = store.save_plan(db_path, plan)
-        eid = store.add_plan_event(db_path, plan, ev, planlib.event_key(plan, ev))
-        if eid and "confirmed" in (s.get("push_severity") or []):
-            store.outbox_add(db_path, eid, "qq", _plan_text(plan, ev, payload), dedupe_min=int(s.get("push_dedupe_min") or 0))
     else:
         ev = {"type": "invalidated", "price": payload.get("price"), "ts": now,
               "to_status": "void", "outcome": "invalidated",
               "reason": "；".join(dec["reasons"])[:180]}
-        plan = planlib.apply(plan, ev)
-        plan = store.save_plan(db_path, plan)
-        eid = store.add_plan_event(db_path, plan, ev, planlib.event_key(plan, ev))
-        if eid and "invalidated" in (s.get("push_severity") or []):
-            store.outbox_add(db_path, eid, "qq", _plan_text(plan, ev, payload), dedupe_min=int(s.get("push_dedupe_min") or 0))
-    return plan
+    updated = _transition_plan(db_path, plan, planlib.apply(plan, ev), ev, s, payload)
+    return updated or store.get_plan(db_path, plan["id"])
 
 
 # ---------------------------------------------------------------------------
@@ -691,7 +725,15 @@ def last_price(symbol: str) -> float | None:
     """Last traded price with one cheap request (2 bars)."""
     try:
         rows = klines(symbol, "15m", 3)
-        return float(rows[-1][4]) if rows else None
+        if not rows:
+            return None
+        from nakedk.markets import resolve
+        if resolve(symbol)[0] == "binance":
+            age = int(time.time() * 1000) - int(rows[-1][0])
+            if not 0 <= age <= 45 * 60_000:
+                return None
+        price = float(rows[-1][4])
+        return price if math.isfinite(price) and price > 0 else None
     except Exception:
         return None
 
@@ -715,15 +757,11 @@ def _confirm_arrival(plan: dict, price, settings: dict, db_path: str,
         ev = {"type": "invalidated", "price": price, "ts": now,
               "reason": "确认重试耗尽", "to_status": "void",
               "outcome": "confirm_failed"}
-        updated = planlib.apply(plan, ev)
-        updated = store.save_plan(db_path, updated)
-        eid = store.add_plan_event(db_path, updated, ev,
-                                   planlib.event_key(updated, ev))
-        if eid and "invalidated" in (settings.get("push_severity") or []):
-            store.outbox_add(db_path, eid, "qq", _plan_text(updated, ev),
-                             dedupe_min=int(settings.get("push_dedupe_min") or 0))
-        store.record_plan_signal(db_path, updated)
-        events.append(ev)
+        updated = _transition_plan(db_path, plan, planlib.apply(plan, ev), ev,
+                                   settings, urgent=True)
+        if updated:
+            store.record_plan_signal(db_path, updated)
+            events.append({**ev, "plan_id": pid, "symbol": plan["symbol"]})
         _CONFIRM_RETRIES.pop(pid, None)
         return
     try:
@@ -762,51 +800,39 @@ def tick(settings: dict | None = None, db_path: str = DB_PATH) -> list:
         return []
     events = []
     open_plans = store.open_plans(db_path)
-    if not open_plans:
-        return events
     prices = {}
     for plan in open_plans:
-        sym = plan.get("symbol")
-        if sym not in prices:
-            prices[sym] = last_price(sym)
-        price = prices.get(sym)
-        if price is None:
-            continue
-        if plan.get("status") == "triggered":
-            try:
-                _confirm_arrival(plan, price, s, db_path, events)
-            except Exception as e:
-                events.append({"type": "confirm_error", "error": str(e)[:160]})
-            continue
-        ev = planlib.evaluate(plan, price)
+        sym = plan["symbol"]
+        ev = planlib.expiry_event(plan, int(time.time() * 1000))
+        if not ev:
+            if sym not in prices:
+                prices[sym] = last_price(sym)
+            price = prices[sym]
+            if price is None:
+                continue
+            if plan.get("status") == "triggered":
+                try:
+                    _confirm_arrival(plan, price, s, db_path, events)
+                except Exception as e:
+                    events.append({"type": "confirm_error", "error": str(e)[:160]})
+                continue
+            ev = planlib.evaluate(plan, price)
         if not ev:
             continue
-        ev["plan_id"] = plan.get("id")
-        if ev["type"] == "triggered":
-            updated = planlib.apply(plan, ev)
-            updated = store.save_plan(db_path, updated)
-            eid = store.add_plan_event(db_path, updated, ev,
-                                       planlib.event_key(updated, ev))
-            events.append(ev)
-            if eid and "triggered" in (s.get("push_severity") or []):
-                store.outbox_add(db_path, eid, "qq", _plan_text(updated, ev),
-                                 dedupe_min=int(s.get("push_dedupe_min") or 0),
-                                 urgent=1)
-            # "think on arrival": full re-analysis + shared confirmation gate.
-            _confirm_arrival(updated, price, s, db_path, events)
-        else:
-            updated = planlib.apply(plan, ev)
-            updated = store.save_plan(db_path, updated)
-            eid = store.add_plan_event(db_path, updated, ev,
-                                       planlib.event_key(updated, ev))
-            events.append(ev)
-            push_type = {"tp2": "tp2", "tp1": "tp1", "stopped": "stopped",
-                         "expired": "expired", "invalidated": "invalidated",
-                         "void": "invalidated"}.get(ev["type"], ev["type"])
-            if eid and push_type in (s.get("push_severity") or []):
-                store.outbox_add(db_path, eid, "qq", _plan_text(updated, ev), dedupe_min=int(s.get("push_dedupe_min") or 0))
-            if updated.get("status") in ("closed", "void"):
-                store.record_plan_signal(db_path, updated)
+        kind = ev["type"]
+        updated = _transition_plan(
+            db_path, plan, planlib.apply(plan, ev), ev, s,
+            push_type="invalidated" if kind == "void" else kind,
+            urgent=kind in ("triggered", "stopped", "expired", "invalidated", "void"),
+        )
+        if not updated:
+            continue
+        events.append(ev)
+        if kind == "triggered":
+            _confirm_arrival(updated, ev["price"], s, db_path, events)
+        elif updated["status"] in ("closed", "void"):
+            _CONFIRM_RETRIES.pop(updated["id"], None)
+            store.record_plan_signal(db_path, updated)
     # Drain once per tick. Market state changes can create outbox rows without
     # any plan event, so this must not be conditioned on `events`.
     if s.get("auto_push"):

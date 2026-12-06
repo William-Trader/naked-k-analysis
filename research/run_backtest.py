@@ -74,7 +74,7 @@ def _segment(ks, a: int, b: int):
     return max(a, 60), max(a + 1, min(b, len(ks) - HORIZON - 1))
 
 
-def _eval(ks, path_ks, feats, a: int, b: int, gate, params, folds: int = 4):
+def _eval(ks, path_ks, feats, a: int, b: int, gate, params, folds: int = 4, *, legacy_path=False):
     a, b = _segment(ks, a, b)
     span = b - a
     fold_stats, trades = [], []
@@ -82,10 +82,10 @@ def _eval(ks, path_ks, feats, a: int, b: int, gate, params, folds: int = 4):
         x = a + span * k // folds
         y = a + span * (k + 1) // folds
         t = _simulate(ks, x, y, HORIZON, COST_BPS, path_ks, gate, False,
-                      params, feats)
-        fold_stats.append(_stats(t))
+                      params, feats, legacy_path=legacy_path)
+        fold_stats.append(_stats(t, legacy_path=legacy_path))
         trades.extend(t)
-    st = _stats(trades)
+    st = _stats(trades, legacy_path=legacy_path)
     avgs = [f["avg_ret"] for f in fold_stats if f["avg_ret"] is not None]
     pos = sum(1 for x in avgs if x > 0)
     mean = sum(avgs) / len(avgs) if avgs else 0.0
@@ -155,6 +155,7 @@ def main() -> int:
     ap.add_argument("--max-waves", type=int, default=3)
     ap.add_argument("--patience", type=int, default=1)
     ap.add_argument("--quick", action="store_true", help="smaller grid smoke run")
+    ap.add_argument("--legacy-path", action="store_true", help="reproduce the archived v2.2 path convention")
     ap.add_argument("--folds", type=int, default=4)
     args = ap.parse_args()
 
@@ -178,7 +179,7 @@ def main() -> int:
             a, b = {"train": (lo, int(hi * TRAIN_END)),
                     "validation": (int(hi * TRAIN_END), int(hi * VAL_END)),
                     "test": (int(hi * VAL_END), hi)}[which]
-            m = _eval(ks, path, feats, a, b, gate, params, args.folds)
+            m = _eval(ks, path, feats, a, b, gate, params, args.folds, legacy_path=args.legacy_path)
             rows.append(m)
         # Pool both symbols into one decision: a result that only works on
         # BTC is not robust enough to ship.
@@ -300,7 +301,7 @@ def main() -> int:
         "test_chosen_robustness": chosen_test["robustness"],
     }
 
-    out = os.path.join(RESULTS_DIR, "backtest_2.2.0.json")
+    out = os.path.join(RESULTS_DIR, "backtest_2.2.0.json" if args.legacy_path else "backtest_causal.json")
     with open(out, "w", encoding="utf-8") as fh:
         json.dump(report, fh, ensure_ascii=False, indent=2, sort_keys=True)
         fh.write("\n")

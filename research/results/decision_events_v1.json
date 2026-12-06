@@ -1,0 +1,849 @@
+{
+  "schema": "pa-decision-report/1",
+  "version": "pa-decision/1",
+  "manifest": {
+    "base": "https://data-api.binance.vision/api/v3/klines",
+    "start": 1791158400000,
+    "end": 1793577600000,
+    "files": {
+      "BTCUSDT_1m.json.gz": {
+        "rows": 40320,
+        "sha256": "5f497fd994feefbbdbb8c32926df5dd1eb466aa5f2d1a0d7c8e4cccbad89c97d"
+      },
+      "ETHUSDT_1m.json.gz": {
+        "rows": 40320,
+        "sha256": "516fb5d143254a950a001904ca55d348e2df1c1d6bed7381313070d4566f7556"
+      }
+    }
+  },
+  "split_at": 1792368000000,
+  "limits": {
+    "horizon_minutes": 30,
+    "simulated_observation_delay_ms": 5000,
+    "target_r": 1.5,
+    "costs_bps": [
+      12,
+      20
+    ]
+  },
+  "groups": {
+    "all": {
+      "12": {
+        "events": 2086,
+        "trades": 2069,
+        "outcomes": {
+          "settled": 2069,
+          "conflict": 17
+        },
+        "win_pct": 27.6,
+        "mean_net_r": -0.4134,
+        "mean_net_bps": -12.464,
+        "exit_reasons": {
+          "target": 213,
+          "time": 1408,
+          "stop": 447,
+          "double_touch_stop": 1
+        }
+      },
+      "20": {
+        "events": 2086,
+        "trades": 2069,
+        "outcomes": {
+          "settled": 2069,
+          "conflict": 17
+        },
+        "win_pct": 20.44,
+        "mean_net_r": -0.6727,
+        "mean_net_bps": -20.464,
+        "exit_reasons": {
+          "target": 213,
+          "time": 1408,
+          "stop": 447,
+          "double_touch_stop": 1
+        }
+      }
+    },
+    "event/breakout": {
+      "12": {
+        "events": 1171,
+        "trades": 1171,
+        "outcomes": {
+          "settled": 1171
+        },
+        "win_pct": 25.96,
+        "mean_net_r": -0.4436,
+        "mean_net_bps": -12.618,
+        "exit_reasons": {
+          "target": 121,
+          "time": 810,
+          "stop": 239,
+          "double_touch_stop": 1
+        }
+      },
+      "20": {
+        "events": 1171,
+        "trades": 1171,
+        "outcomes": {
+          "settled": 1171
+        },
+        "win_pct": 18.79,
+        "mean_net_r": -0.7152,
+        "mean_net_bps": -20.619,
+        "exit_reasons": {
+          "target": 121,
+          "time": 810,
+          "stop": 239,
+          "double_touch_stop": 1
+        }
+      }
+    },
+    "event/failed_breakout": {
+      "12": {
+        "events": 644,
+        "trades": 627,
+        "outcomes": {
+          "settled": 627,
+          "conflict": 17
+        },
+        "win_pct": 28.23,
+        "mean_net_r": -0.3988,
+        "mean_net_bps": -13.156,
+        "exit_reasons": {
+          "stop": 141,
+          "time": 444,
+          "target": 42
+        }
+      },
+      "20": {
+        "events": 644,
+        "trades": 627,
+        "outcomes": {
+          "settled": 627,
+          "conflict": 17
+        },
+        "win_pct": 19.62,
+        "mean_net_r": -0.6437,
+        "mean_net_bps": -21.156,
+        "exit_reasons": {
+          "stop": 141,
+          "time": 444,
+          "target": 42
+        }
+      }
+    },
+    "event/regime": {
+      "12": {
+        "events": 186,
+        "trades": 169,
+        "outcomes": {
+          "settled": 169,
+          "conflict": 17
+        },
+        "win_pct": 30.77,
+        "mean_net_r": -0.321,
+        "mean_net_bps": -8.945,
+        "exit_reasons": {
+          "time": 132,
+          "stop": 20,
+          "target": 17
+        }
+      },
+      "20": {
+        "events": 186,
+        "trades": 169,
+        "outcomes": {
+          "settled": 169,
+          "conflict": 17
+        },
+        "win_pct": 24.26,
+        "mean_net_r": -0.5816,
+        "mean_net_bps": -16.944,
+        "exit_reasons": {
+          "time": 132,
+          "stop": 20,
+          "target": 17
+        }
+      }
+    },
+    "event/shock": {
+      "12": {
+        "events": 118,
+        "trades": 117,
+        "outcomes": {
+          "settled": 117,
+          "conflict": 1
+        },
+        "win_pct": 35.9,
+        "mean_net_r": -0.3302,
+        "mean_net_bps": -12.031,
+        "exit_reasons": {
+          "stop": 52,
+          "target": 35,
+          "time": 30
+        }
+      },
+      "20": {
+        "events": 118,
+        "trades": 117,
+        "outcomes": {
+          "settled": 117,
+          "conflict": 1
+        },
+        "win_pct": 35.9,
+        "mean_net_r": -0.5384,
+        "mean_net_bps": -20.03,
+        "exit_reasons": {
+          "stop": 52,
+          "target": 35,
+          "time": 30
+        }
+      }
+    },
+    "first_14d": {
+      "12": {
+        "events": 1022,
+        "trades": 1013,
+        "outcomes": {
+          "settled": 1013,
+          "conflict": 9
+        },
+        "win_pct": 29.52,
+        "mean_net_r": -0.3979,
+        "mean_net_bps": -11.411,
+        "exit_reasons": {
+          "target": 95,
+          "time": 714,
+          "stop": 203,
+          "double_touch_stop": 1
+        }
+      },
+      "20": {
+        "events": 1022,
+        "trades": 1013,
+        "outcomes": {
+          "settled": 1013,
+          "conflict": 9
+        },
+        "win_pct": 21.42,
+        "mean_net_r": -0.6609,
+        "mean_net_bps": -19.411,
+        "exit_reasons": {
+          "target": 95,
+          "time": 714,
+          "stop": 203,
+          "double_touch_stop": 1
+        }
+      }
+    },
+    "first_14d/BTCUSDT": {
+      "12": {
+        "events": 475,
+        "trades": 471,
+        "outcomes": {
+          "settled": 471,
+          "conflict": 4
+        },
+        "win_pct": 27.18,
+        "mean_net_r": -0.4215,
+        "mean_net_bps": -11.328,
+        "exit_reasons": {
+          "target": 42,
+          "stop": 84,
+          "time": 345
+        }
+      },
+      "20": {
+        "events": 475,
+        "trades": 471,
+        "outcomes": {
+          "settled": 471,
+          "conflict": 4
+        },
+        "win_pct": 18.9,
+        "mean_net_r": -0.7049,
+        "mean_net_bps": -19.328,
+        "exit_reasons": {
+          "target": 42,
+          "stop": 84,
+          "time": 345
+        }
+      }
+    },
+    "first_14d/ETHUSDT": {
+      "12": {
+        "events": 547,
+        "trades": 542,
+        "outcomes": {
+          "settled": 542,
+          "conflict": 5
+        },
+        "win_pct": 31.55,
+        "mean_net_r": -0.3774,
+        "mean_net_bps": -11.484,
+        "exit_reasons": {
+          "time": 369,
+          "stop": 119,
+          "target": 53,
+          "double_touch_stop": 1
+        }
+      },
+      "20": {
+        "events": 547,
+        "trades": 542,
+        "outcomes": {
+          "settled": 542,
+          "conflict": 5
+        },
+        "win_pct": 23.62,
+        "mean_net_r": -0.6227,
+        "mean_net_bps": -19.483,
+        "exit_reasons": {
+          "time": 369,
+          "stop": 119,
+          "target": 53,
+          "double_touch_stop": 1
+        }
+      }
+    },
+    "later_14d": {
+      "12": {
+        "events": 1064,
+        "trades": 1056,
+        "outcomes": {
+          "settled": 1056,
+          "conflict": 8
+        },
+        "win_pct": 25.76,
+        "mean_net_r": -0.4283,
+        "mean_net_bps": -13.474,
+        "exit_reasons": {
+          "time": 694,
+          "stop": 244,
+          "target": 118
+        }
+      },
+      "20": {
+        "events": 1064,
+        "trades": 1056,
+        "outcomes": {
+          "settled": 1056,
+          "conflict": 8
+        },
+        "win_pct": 19.51,
+        "mean_net_r": -0.6839,
+        "mean_net_bps": -21.473,
+        "exit_reasons": {
+          "time": 694,
+          "stop": 244,
+          "target": 118
+        }
+      }
+    },
+    "later_14d/BTCUSDT": {
+      "12": {
+        "events": 499,
+        "trades": 498,
+        "outcomes": {
+          "settled": 498,
+          "conflict": 1
+        },
+        "win_pct": 23.69,
+        "mean_net_r": -0.4489,
+        "mean_net_bps": -12.742,
+        "exit_reasons": {
+          "time": 343,
+          "stop": 103,
+          "target": 52
+        }
+      },
+      "20": {
+        "events": 499,
+        "trades": 498,
+        "outcomes": {
+          "settled": 498,
+          "conflict": 1
+        },
+        "win_pct": 17.87,
+        "mean_net_r": -0.7292,
+        "mean_net_bps": -20.741,
+        "exit_reasons": {
+          "time": 343,
+          "stop": 103,
+          "target": 52
+        }
+      }
+    },
+    "later_14d/ETHUSDT": {
+      "12": {
+        "events": 565,
+        "trades": 558,
+        "outcomes": {
+          "settled": 558,
+          "conflict": 7
+        },
+        "win_pct": 27.6,
+        "mean_net_r": -0.4099,
+        "mean_net_bps": -14.127,
+        "exit_reasons": {
+          "time": 351,
+          "stop": 141,
+          "target": 66
+        }
+      },
+      "20": {
+        "events": 565,
+        "trades": 558,
+        "outcomes": {
+          "settled": 558,
+          "conflict": 7
+        },
+        "win_pct": 20.97,
+        "mean_net_r": -0.6436,
+        "mean_net_bps": -22.127,
+        "exit_reasons": {
+          "time": 351,
+          "stop": 141,
+          "target": 66
+        }
+      }
+    }
+  },
+  "utc_days": {
+    "2026-10-05": {
+      "events": 74,
+      "trades": 74,
+      "outcomes": {
+        "settled": 74
+      },
+      "win_pct": 28.38,
+      "mean_net_r": -0.4631,
+      "mean_net_bps": -14.678,
+      "exit_reasons": {
+        "target": 5,
+        "time": 55,
+        "stop": 14
+      }
+    },
+    "2026-10-06": {
+      "events": 72,
+      "trades": 72,
+      "outcomes": {
+        "settled": 72
+      },
+      "win_pct": 31.94,
+      "mean_net_r": -0.4328,
+      "mean_net_bps": -11.026,
+      "exit_reasons": {
+        "time": 59,
+        "stop": 9,
+        "target": 4
+      }
+    },
+    "2026-10-07": {
+      "events": 77,
+      "trades": 76,
+      "outcomes": {
+        "settled": 76,
+        "conflict": 1
+      },
+      "win_pct": 30.26,
+      "mean_net_r": -0.3925,
+      "mean_net_bps": -10.321,
+      "exit_reasons": {
+        "time": 56,
+        "stop": 13,
+        "target": 7
+      }
+    },
+    "2026-10-08": {
+      "events": 89,
+      "trades": 87,
+      "outcomes": {
+        "settled": 87,
+        "conflict": 2
+      },
+      "win_pct": 42.53,
+      "mean_net_r": -0.2001,
+      "mean_net_bps": -4.019,
+      "exit_reasons": {
+        "stop": 18,
+        "time": 53,
+        "target": 16
+      }
+    },
+    "2026-10-09": {
+      "events": 67,
+      "trades": 66,
+      "outcomes": {
+        "settled": 66,
+        "conflict": 1
+      },
+      "win_pct": 16.67,
+      "mean_net_r": -0.5313,
+      "mean_net_bps": -14.478,
+      "exit_reasons": {
+        "time": 51,
+        "stop": 12,
+        "target": 3
+      }
+    },
+    "2026-10-10": {
+      "events": 35,
+      "trades": 34,
+      "outcomes": {
+        "settled": 34,
+        "conflict": 1
+      },
+      "win_pct": 14.71,
+      "mean_net_r": -0.4709,
+      "mean_net_bps": -11.772,
+      "exit_reasons": {
+        "time": 32,
+        "stop": 1,
+        "target": 1
+      }
+    },
+    "2026-10-11": {
+      "events": 56,
+      "trades": 56,
+      "outcomes": {
+        "settled": 56
+      },
+      "win_pct": 17.86,
+      "mean_net_r": -0.4371,
+      "mean_net_bps": -11.148,
+      "exit_reasons": {
+        "time": 46,
+        "target": 6,
+        "stop": 4
+      }
+    },
+    "2026-10-12": {
+      "events": 80,
+      "trades": 79,
+      "outcomes": {
+        "settled": 79,
+        "conflict": 1
+      },
+      "win_pct": 29.11,
+      "mean_net_r": -0.4944,
+      "mean_net_bps": -15.9,
+      "exit_reasons": {
+        "time": 52,
+        "stop": 21,
+        "target": 6
+      }
+    },
+    "2026-10-13": {
+      "events": 70,
+      "trades": 69,
+      "outcomes": {
+        "settled": 69,
+        "conflict": 1
+      },
+      "win_pct": 31.88,
+      "mean_net_r": -0.4222,
+      "mean_net_bps": -12.159,
+      "exit_reasons": {
+        "time": 41,
+        "stop": 23,
+        "target": 5
+      }
+    },
+    "2026-10-14": {
+      "events": 84,
+      "trades": 84,
+      "outcomes": {
+        "settled": 84
+      },
+      "win_pct": 32.14,
+      "mean_net_r": -0.4539,
+      "mean_net_bps": -14.48,
+      "exit_reasons": {
+        "time": 50,
+        "target": 8,
+        "stop": 25,
+        "double_touch_stop": 1
+      }
+    },
+    "2026-10-15": {
+      "events": 101,
+      "trades": 100,
+      "outcomes": {
+        "settled": 100,
+        "conflict": 1
+      },
+      "win_pct": 36.0,
+      "mean_net_r": -0.2565,
+      "mean_net_bps": -7.836,
+      "exit_reasons": {
+        "time": 62,
+        "target": 13,
+        "stop": 25
+      }
+    },
+    "2026-10-16": {
+      "events": 84,
+      "trades": 83,
+      "outcomes": {
+        "settled": 83,
+        "conflict": 1
+      },
+      "win_pct": 28.92,
+      "mean_net_r": -0.4159,
+      "mean_net_bps": -13.862,
+      "exit_reasons": {
+        "time": 62,
+        "target": 5,
+        "stop": 16
+      }
+    },
+    "2026-10-17": {
+      "events": 59,
+      "trades": 59,
+      "outcomes": {
+        "settled": 59
+      },
+      "win_pct": 22.03,
+      "mean_net_r": -0.4251,
+      "mean_net_bps": -10.899,
+      "exit_reasons": {
+        "time": 45,
+        "stop": 9,
+        "target": 5
+      }
+    },
+    "2026-10-18": {
+      "events": 74,
+      "trades": 74,
+      "outcomes": {
+        "settled": 74
+      },
+      "win_pct": 32.43,
+      "mean_net_r": -0.3144,
+      "mean_net_bps": -9.144,
+      "exit_reasons": {
+        "time": 50,
+        "stop": 13,
+        "target": 11
+      }
+    },
+    "2026-10-19": {
+      "events": 69,
+      "trades": 69,
+      "outcomes": {
+        "settled": 69
+      },
+      "win_pct": 24.64,
+      "mean_net_r": -0.5978,
+      "mean_net_bps": -18.495,
+      "exit_reasons": {
+        "time": 38,
+        "stop": 23,
+        "target": 8
+      }
+    },
+    "2026-10-20": {
+      "events": 94,
+      "trades": 93,
+      "outcomes": {
+        "settled": 93,
+        "conflict": 1
+      },
+      "win_pct": 36.56,
+      "mean_net_r": -0.2227,
+      "mean_net_bps": -4.605,
+      "exit_reasons": {
+        "target": 13,
+        "time": 66,
+        "stop": 14
+      }
+    },
+    "2026-10-21": {
+      "events": 84,
+      "trades": 84,
+      "outcomes": {
+        "settled": 84
+      },
+      "win_pct": 23.81,
+      "mean_net_r": -0.456,
+      "mean_net_bps": -15.276,
+      "exit_reasons": {
+        "time": 55,
+        "stop": 22,
+        "target": 7
+      }
+    },
+    "2026-10-22": {
+      "events": 89,
+      "trades": 87,
+      "outcomes": {
+        "settled": 87,
+        "conflict": 2
+      },
+      "win_pct": 25.29,
+      "mean_net_r": -0.4478,
+      "mean_net_bps": -14.285,
+      "exit_reasons": {
+        "time": 56,
+        "stop": 23,
+        "target": 8
+      }
+    },
+    "2026-10-23": {
+      "events": 78,
+      "trades": 78,
+      "outcomes": {
+        "settled": 78
+      },
+      "win_pct": 26.92,
+      "mean_net_r": -0.4189,
+      "mean_net_bps": -14.564,
+      "exit_reasons": {
+        "time": 46,
+        "stop": 22,
+        "target": 10
+      }
+    },
+    "2026-10-24": {
+      "events": 64,
+      "trades": 63,
+      "outcomes": {
+        "settled": 63,
+        "conflict": 1
+      },
+      "win_pct": 19.05,
+      "mean_net_r": -0.4158,
+      "mean_net_bps": -10.709,
+      "exit_reasons": {
+        "time": 52,
+        "stop": 7,
+        "target": 4
+      }
+    },
+    "2026-10-25": {
+      "events": 64,
+      "trades": 64,
+      "outcomes": {
+        "settled": 64
+      },
+      "win_pct": 15.62,
+      "mean_net_r": -0.6239,
+      "mean_net_bps": -17.04,
+      "exit_reasons": {
+        "time": 41,
+        "stop": 16,
+        "target": 7
+      }
+    },
+    "2026-10-26": {
+      "events": 84,
+      "trades": 83,
+      "outcomes": {
+        "settled": 83,
+        "conflict": 1
+      },
+      "win_pct": 26.51,
+      "mean_net_r": -0.4312,
+      "mean_net_bps": -16.325,
+      "exit_reasons": {
+        "time": 54,
+        "stop": 22,
+        "target": 7
+      }
+    },
+    "2026-10-27": {
+      "events": 65,
+      "trades": 65,
+      "outcomes": {
+        "settled": 65
+      },
+      "win_pct": 21.54,
+      "mean_net_r": -0.5871,
+      "mean_net_bps": -16.855,
+      "exit_reasons": {
+        "time": 41,
+        "target": 5,
+        "stop": 19
+      }
+    },
+    "2026-10-28": {
+      "events": 74,
+      "trades": 74,
+      "outcomes": {
+        "settled": 74
+      },
+      "win_pct": 27.03,
+      "mean_net_r": -0.4917,
+      "mean_net_bps": -14.053,
+      "exit_reasons": {
+        "time": 39,
+        "stop": 21,
+        "target": 14
+      }
+    },
+    "2026-10-29": {
+      "events": 109,
+      "trades": 108,
+      "outcomes": {
+        "settled": 108,
+        "conflict": 1
+      },
+      "win_pct": 37.96,
+      "mean_net_r": -0.1649,
+      "mean_net_bps": -6.644,
+      "exit_reasons": {
+        "time": 59,
+        "target": 27,
+        "stop": 22
+      }
+    },
+    "2026-10-30": {
+      "events": 88,
+      "trades": 87,
+      "outcomes": {
+        "settled": 87,
+        "conflict": 1
+      },
+      "win_pct": 31.03,
+      "mean_net_r": -0.2666,
+      "mean_net_bps": -15.105,
+      "exit_reasons": {
+        "stop": 19,
+        "target": 6,
+        "time": 62
+      }
+    },
+    "2026-10-31": {
+      "events": 47,
+      "trades": 46,
+      "outcomes": {
+        "settled": 46,
+        "conflict": 1
+      },
+      "win_pct": 8.7,
+      "mean_net_r": -0.6433,
+      "mean_net_bps": -16.117,
+      "exit_reasons": {
+        "time": 39,
+        "target": 1,
+        "stop": 6
+      }
+    },
+    "2026-11-01": {
+      "events": 55,
+      "trades": 55,
+      "outcomes": {
+        "settled": 55
+      },
+      "win_pct": 14.55,
+      "mean_net_r": -0.6056,
+      "mean_net_bps": -15.143,
+      "exit_reasons": {
+        "time": 46,
+        "stop": 8,
+        "target": 1
+      }
+    }
+  }
+}

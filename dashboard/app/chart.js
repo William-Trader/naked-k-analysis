@@ -1,17 +1,20 @@
-import { fmtPrice, pct, colorOf } from './format.js';
+import { fmtPrice, pct, colorOf, timeFull, chartTime, chartTick } from './format.js';
+import { atTime } from './indicators.js';
 import { createDrawings } from './drawing.js';
 
-const C = {
-  up: '#ff5b6e', down: '#22c77a', gold: '#e0b968', blue: '#4f9cf9',
-  violet: '#9b8cff', amber: '#f0a94c', text: '#dce7f5', muted: '#71839a',
-  line: '#1b2836', support: '#3f9d7a', resistance: '#d17a5a', risk: '#ff8a4c'
-};
+import { chartTheme, palette } from './appearance.js';
+
+let C = palette();
 
 let chart = null, candles = null, e20 = null, e50 = null, volume = null;
 let wrap = null, overlay = null, ctx = null, ohlcEl = null;
 let payload = null, interval = '4h';
-let layers = { structure: true, patterns: true, zones: true, plan: true };
+let layers = { structure: true, patterns: true, pa: true, zones: true, plan: true, ema: true, volume: true };
+let closeLine = null, style = 'candle';
 let lastKey = '';
+let lastBars = null;
+let focusedLine = null;
+const labels = [];
 let ro = null;
 let drawings = null;
 
@@ -35,39 +38,38 @@ export function initChart() {
     document.getElementById('chart-empty').textContent = '图表库未加载';
     return;
   }
+  const theme = chartTheme(C);
   chart = LightweightCharts.createChart(el, {
     autoSize: true,
     layout: {
-      background: { type: 'solid', color: '#080d14' },
-      textColor: '#8ea1b8', fontSize: 10,
+      ...theme.layout, fontSize: 10,
       fontFamily: 'Inter, -apple-system, "PingFang SC", sans-serif'
     },
-    grid: {
-      vertLines: { color: '#0e1824' },
-      horzLines: { color: '#0e1824' }
-    },
+    grid: theme.grid,
     rightPriceScale: {
       borderColor: C.line, scaleMargins: { top: 0.06, bottom: 0.22 },
       entireTextOnly: false
     },
     timeScale: {
       borderColor: C.line, timeVisible: true, secondsVisible: false,
-      rightOffset: 10, barSpacing: 8, minBarSpacing: 2
+      rightOffset: 10, barSpacing: 8, minBarSpacing: 2, tickMarkFormatter: chartTick
     },
     crosshair: {
       mode: 0,
-      vertLine: { color: '#33475f', width: 1, style: 2, labelBackgroundColor: '#1b2a3c' },
-      horzLine: { color: '#33475f', width: 1, style: 2, labelBackgroundColor: '#1b2a3c' }
+      vertLine: {...theme.crosshair.vertLine,width:1,style:2},
+      horzLine: {...theme.crosshair.horzLine,width:1,style:2}
     },
-    localization: { priceFormatter: autoFmt },
+    localization: { priceFormatter: autoFmt, timeFormatter: chartTime },
     handleScroll: true, handleScale: true
   });
 
   candles = chart.addCandlestickSeries({
-    upColor: C.up, downColor: C.down, borderVisible: false,
+    upColor: C.up, downColor: C.down, borderUpColor:C.up,borderDownColor:C.down,borderVisible: false,
     wickUpColor: C.up, wickDownColor: C.down,
     priceLineVisible: false, lastValueVisible: true
   });
+  closeLine = chart.addLineSeries({ color: C.gold, lineWidth: 2, visible: false,
+    priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false });
   e20 = chart.addLineSeries({
     color: C.gold, lineWidth: 1, priceLineVisible: false,
     lastValueVisible: false, crosshairMarkerVisible: false
@@ -85,7 +87,7 @@ export function initChart() {
   chart.subscribeCrosshairMove(param => {
     if (!param || !param.time || !payload) return updateOHLC(null);
     const bar = param.seriesData && param.seriesData.get(candles);
-    if (bar) updateOHLC(bar);
+    if (bar || param.seriesData?.has(closeLine)) updateOHLC({ time: param.time });
     else updateOHLC(null);
   });
   chart.timeScale().subscribeVisibleLogicalRangeChange(() => redraw());
@@ -94,9 +96,9 @@ export function initChart() {
   ro.observe(wrap);
   window.addEventListener('resize', () => { sizeCanvas(); redraw(); });
   drawings = createDrawings({
-    chart, series: candles, overlay, wrap, ctx,
+    chart, getSeries: getPriceSeries, overlay, wrap, ctx,
     toX: X, toY: Y, rightEdge,
-    redraw: () => redraw(),
+    redraw: () => redraw(), isReadOnly: () => !!payload?.replay,
     getBars: () => {
       const iv = payload && payload.intervals && payload.intervals[interval];
       return (iv && iv.candles) || [];
@@ -104,6 +106,19 @@ export function initChart() {
   });
   sizeCanvas();
   updateLayers(layers);
+  window.addEventListener('nka-appearance', () => {
+    C = palette();
+    chart.applyOptions(chartTheme(C));
+    candles.applyOptions({ upColor:C.up,downColor:C.down,wickUpColor:C.up,wickDownColor:C.down,
+      borderUpColor:C.up,borderDownColor:C.down });
+    closeLine.applyOptions({color:C.gold});
+    e20.applyOptions({color:C.gold});
+    e50.applyOptions({color:C.blue});
+    if (style === 'hollow') setPriceSeries();
+    if (lastBars) paintVolume(lastBars);
+    if (focusedLine) focusedLine.line.applyOptions({color:C.gold});
+    requestAnimationFrame(redraw);
+  });
 }
 
 function sizeCanvas() {
@@ -119,26 +134,49 @@ function sizeCanvas() {
 
 export function updateLayers(l) {
   layers = Object.assign({}, layers, l || {});
+  if (candles) {
+    e20.applyOptions({ visible: layers.ema });
+    e50.applyOptions({ visible: layers.ema });
+    volume.applyOptions({ visible: layers.volume });
+  }
   redraw();
 }
 
 export function setPayload(p, tf) {
+  if (p?.replay && !payload?.replay) drawings?.setTool('cursor');
   payload = p;
   interval = tf || interval;
   const iv = payload && payload.intervals && payload.intervals[interval];
+  if (!candles) return;
   const empty = document.getElementById('chart-empty');
   if (!iv || !iv.candles || !iv.candles.length) {
     if (empty) { empty.hidden = false; empty.textContent = '该周期暂无数据'; }
-    if (candles) candles.setData([]);
-    if (volume) volume.setData([]);
+    if (lastBars) [candles, closeLine, volume, e20, e50].forEach(series => series.setData([]));
+    lastBars = null;
+    clearFocus();
+    lastKey = '';
+    ohlcEl.textContent = '—';
+    redraw();
     return;
   }
   if (empty) empty.hidden = true;
-  const key = payload.symbol + ':' + interval;
+  const key = payload.symbol + ':' + interval + (payload.replay ? ':replay' : '');
   const first = key !== lastKey;
-  candles.setData(iv.candles.map(k => ({
-    time: Math.floor(k.t / 1000), open: k.o, high: k.h, low: k.l, close: k.c
-  })));
+  if (!first && lastBars === iv.candles) {
+    requestAnimationFrame(redraw);
+    return;
+  }
+  const oldFirst = lastBars?.[0]?.t, oldSize = lastBars?.length || 0;
+  const visible = !first && chart.timeScale().getVisibleLogicalRange();
+  lastBars = iv.candles;
+  setPriceSeries();
+  if (visible && oldFirst > lastBars[0].t) {
+    const added = lastBars.findIndex(bar => bar.t === oldFirst);
+    if (added > 0) chart.timeScale().setVisibleLogicalRange({from: visible.from + added, to: visible.to + added});
+  } else if (p.replay && visible && lastBars.length !== oldSize && visible.to >= oldSize - 2) {
+    const delta = lastBars.length - oldSize;
+    chart.timeScale().setVisibleLogicalRange({from: visible.from + delta, to: visible.to + delta});
+  }
   e20.setData((iv.ema20_series || []).map((v, i) => {
     const k = iv.candles[i];
     return k && v != null ? { time: Math.floor(k.t / 1000), value: v } : null;
@@ -147,19 +185,19 @@ export function setPayload(p, tf) {
     const k = iv.candles[i];
     return k && v != null ? { time: Math.floor(k.t / 1000), value: v } : null;
   }).filter(Boolean));
-  volume.setData(iv.candles.map(k => ({
-    time: Math.floor(k.t / 1000), value: k.v,
-    color: k.c >= k.o ? 'rgba(255,91,110,.26)' : 'rgba(34,199,122,.22)'
-  })));
+  paintVolume(iv.candles);
   updateOHLC(null);
-  if (drawings) drawings.setSymbol(payload.symbol, interval);
+  if (drawings && !payload.replay) drawings.setSymbol(payload.symbol, interval);
   if (first) {
+    clearFocus();
     chart.timeScale().fitContent();
-    // show the most recent ~140 bars, not the whole history
+    // show a readable amount of recent history for the viewport, not the whole history
     setTimeout(() => {
       try {
+        if (lastKey !== key) return;
         const n = iv.candles.length;
-        chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - 140), to: n + 8 });
+        const count = Math.max(48, Math.min(140, Math.floor(wrap.clientWidth / 5.5)));
+        chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - count), to: n + 6 });
       } catch (e) {}
     }, 20);
     lastKey = key;
@@ -171,15 +209,23 @@ export function refit() {
   if (chart) chart.timeScale().fitContent();
 }
 
+function paintVolume(bars) {
+  volume.setData(bars.map(k => ({time:Math.floor(k.t / 1000),value:k.v,
+    color:k.c >= k.o ? C.up + '55' : C.down + '49'})));
+}
+
 function updateOHLC(bar) {
   if (!ohlcEl || !payload) return;
   const iv = payload.intervals && payload.intervals[interval];
   if (!iv || !iv.candles || !iv.candles.length) return;
-  const k = bar || iv.candles[iv.candles.length - 1];
-  const prev = iv.candles[iv.candles.length - 2];
-  const chg = prev ? (k.close - prev.close) / prev.close * 100 : 0;
+  const row = bar ? atTime(iv.candles, bar.time) : iv.candles.at(-1);
+  const index = iv.candles.indexOf(row);
+  if (!row) return;
+  const k = { open: row.o, high: row.h, low: row.l, close: row.c, volume: row.v };
+  const prev = iv.candles[index - 1];
+  const chg = prev ? (k.close - prev.c) / prev.c * 100 : 0;
   ohlcEl.innerHTML =
-    `<span style="color:${colorOf(chg)}">${fmtPrice(k.close)} ${pct(chg)}</span>` +
+    `<span class="muted">${timeFull(row.t)}</span> <span style="color:${colorOf(chg)}">${fmtPrice(k.close)} ${pct(chg)}</span>` +
     ` <span class="muted">O</span> ${fmtPrice(k.open)}` +
     ` <span class="muted">H</span> ${fmtPrice(k.high)}` +
     ` <span class="muted">L</span> ${fmtPrice(k.low)}` +
@@ -214,7 +260,7 @@ function X(t) {
   return null;
 }
 function Y(p) {
-  const y = candles.priceToCoordinate(p);
+  const y = getPriceSeries().priceToCoordinate(p);
   return y == null ? null : y;
 }
 
@@ -226,20 +272,40 @@ function line(x1, y1, x2, y2, color, width = 1, dash = []) {
   ctx.restore();
 }
 
-function label(x, y, text, color, align = 'right', bg = 'rgba(9,14,21,.86)') {
-  if (x == null || y == null || !text) return;
+function label(x, y, text, color, align = 'right',
+               bg = C.tag, priority = 1) {
+  if (Number.isFinite(x) && Number.isFinite(y) && text) {
+    labels.push({ x, y, text, color, align, bg, priority });
+  }
+}
+
+function drawLabels() {
+  const occupied = [];
+  const right = rightEdge();
+  const bottom = wrap.clientHeight - 30;
   ctx.save();
   ctx.font = '10px "SF Mono", ui-monospace, Menlo, monospace';
-  const pad = 4, w = ctx.measureText(text).width + pad * 2, h = 15;
-  let bx = align === 'right' ? x - w : x;
-  bx = Math.max(2, Math.min(wrap.clientWidth - w - 2, bx));
-  const by = Math.max(1, Math.min(wrap.clientHeight - h - 1, y - h / 2));
-  ctx.fillStyle = bg;
-  ctx.fillRect(bx, by, w, h);
-  ctx.strokeStyle = color; ctx.globalAlpha = .45; ctx.strokeRect(bx + .5, by + .5, w - 1, h - 1);
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = color; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  ctx.fillText(text, bx + pad, by + h / 2 + .5);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  for (const { x, y, text, color, align, bg } of labels.sort((a, b) => b.priority - a.priority)) {
+    const h = 15, w = ctx.measureText(text).width + 8;
+    if (y < 0 || y >= bottom || x < 0 || w + 4 > right) continue;
+    const bx = Math.max(2, Math.min(right - w - 2, align === 'right' ? x - w : x));
+    const offsets = [0, -16, 16, -32, 32];
+    const by = offsets.map(offset => Math.round(y - h / 2 + offset)).find(top =>
+      top >= 25 && top + h <= bottom && !occupied.some(box =>
+        bx < box.x + box.w + 2 && bx + w + 2 > box.x && top < box.y + h + 2 && top + h + 2 > box.y));
+    if (by === undefined) continue;
+    occupied.push({ x: bx, y: by, w });
+    ctx.fillStyle = bg;
+    ctx.fillRect(bx, by, w, h);
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = .45;
+    ctx.strokeRect(bx + .5, by + .5, w - 1, h - 1);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = color;
+    ctx.fillText(text, bx + 4, by + h / 2 + .5);
+  }
   ctx.restore();
 }
 
@@ -267,10 +333,12 @@ function rect(x1, y1, x2, y2, fill, stroke) {
 }
 
 export function redraw() {
-  if (!ctx || !payload || !chart) return;
+  if (!ctx || !chart) return;
+  ctx.clearRect(0, 0, wrap.clientWidth, wrap.clientHeight);
+  labels.length = 0;
+  if (!payload) return;
   const iv = payload.intervals && payload.intervals[interval];
   if (!iv || !iv.candles || !iv.candles.length) return;
-  ctx.clearRect(0, 0, wrap.clientWidth, wrap.clientHeight);
   const ann = iv.annotations || {};
   const now = Math.floor(Date.now() / 1000);
   const right = rightEdge();
@@ -286,7 +354,7 @@ export function redraw() {
         z.kind === 'demand' ? 'rgba(63,157,122,.45)' : 'rgba(209,122,90,.42)');
       label(right - 4, Math.max(10, Math.min(y1, y2) - 4),
         z.label, z.kind === 'demand' ? C.support : C.resistance, 'right',
-        'rgba(9,14,21,.92)');
+        C.tag);
     }
   }
 
@@ -296,12 +364,12 @@ export function redraw() {
     for (const s of (levels.supports || []).slice(0, 4)) {
       const y = Y(s.price); if (y == null) continue;
       line(0, y, right, y, 'rgba(63,157,122,.38)', 1, [2, 4]);
-      label(right - 4, y, 'S ' + fmtPrice(s.price), C.support);
+      label(right - 4, y, 'S ' + fmtPrice(s.price), C.support, 'right', undefined, 2);
     }
     for (const r of (levels.resistances || []).slice(0, 4)) {
       const y = Y(r.price); if (y == null) continue;
       line(0, y, right, y, 'rgba(209,122,90,.38)', 1, [2, 4]);
-      label(right - 4, y, 'R ' + fmtPrice(r.price), C.resistance);
+      label(right - 4, y, 'R ' + fmtPrice(r.price), C.resistance, 'right', undefined, 2);
     }
   }
 
@@ -319,7 +387,7 @@ export function redraw() {
       }
       line(x1, y1, x2, y2, 'rgba(91,115,145,.55)', 1, [5, 4]);
       line(x2, y2, x3, y3, 'rgba(91,115,145,.35)', 1, [2, 5]);
-      label(right - 4, y3, ch.label, 'rgba(151,173,198,.9)');
+      label(right - 4, y3, ch.label, C.muted);
     }
   }
 
@@ -344,8 +412,8 @@ export function redraw() {
     (ann.patterns || []).forEach((p, pi) => {
       const bull = p.direction === 'bullish';
       const col = bull ? C.up : p.direction === 'bearish' ? C.down : C.gold;
-      const fill = bull ? 'rgba(255,91,110,.07)' : p.direction === 'bearish'
-        ? 'rgba(34,199,122,.06)' : 'rgba(224,185,104,.05)';
+      const fill = bull ? 'rgba(66,214,162,.07)' : p.direction === 'bearish'
+        ? 'rgba(255,126,134,.07)' : 'rgba(224,185,104,.05)';
       const pts = boxPoly(p.points || [], fill, col);
       if (p.box) {
         const y1 = Y(p.box.top), y2 = Y(p.box.bottom);
@@ -380,19 +448,18 @@ export function redraw() {
       rect(x0, za, right, zb, long ? 'rgba(255,138,76,.06)' : 'rgba(255,138,76,.06)',
         'rgba(255,138,76,.35)');
       line(x0, yT, right, yT, C.gold, 1.4, [6, 4]);
-      label(right - 4, yT, '触发 ' + fmtPrice(t), C.gold);
+      label(right - 4, yT, '触发 ' + fmtPrice(t), C.gold, 'right', undefined, 3);
       line(x0, yS, right, yS, C.risk, 1.2, [3, 4]);
-      label(right - 4, yS, '止损 ' + fmtPrice(s), C.risk);
+      label(right - 4, yS, '止损 ' + fmtPrice(s), C.risk, 'right', undefined, 3);
     }
     if (y1 != null) {
       line(x0, y1, right, y1, C.blue, 1.2, [3, 4]);
-      label(right - 4, y1, '目标1 ' + fmtPrice(tp1), C.blue);
+      label(right - 4, y1, '目标1 ' + fmtPrice(tp1), C.blue, 'right', undefined, 3);
     }
     if (y2 != null) {
       line(x0, y2, right, y2, 'rgba(79,156,249,.55)', 1, [2, 5]);
-      label(right - 4, y2, '目标2 ' + fmtPrice(tp2), 'rgba(79,156,249,.8)');
+      label(right - 4, y2, '目标2 ' + fmtPrice(tp2), 'rgba(79,156,249,.8)', 'right', undefined, 3);
     }
-    const st = document.getElementById('chart-wrap');
     ctx.save();
     ctx.font = '700 11px Inter, sans-serif';
     ctx.fillStyle = long ? C.up : C.down;
@@ -407,7 +474,10 @@ export function redraw() {
     ctx.restore();
   }
 
-  if (drawings) drawings.render(ctx);
+  if (layers.pa) drawPriceActionEvents(ann, iv.candles, right);
+  if (payload.trade) drawStrategyTrade(payload.trade, iv.candles, right);
+  drawLabels();
+  if (drawings && !payload.replay) drawings.render(ctx);
 
   // ---------- pivot labels ----------
   if (layers.structure) {
@@ -417,8 +487,8 @@ export function redraw() {
       if (x == null || y == null) continue;
       const below = m.side === 'below';
       ctx.save();
-      ctx.fillStyle = m.label === 'HH' || m.label === 'HL' ? 'rgba(255,91,110,.9)' :
-        m.label === 'LH' || m.label === 'LL' ? 'rgba(34,199,122,.9)' : 'rgba(142,161,184,.85)';
+      ctx.fillStyle = m.label === 'HH' || m.label === 'HL' ? C.up :
+        m.label === 'LH' || m.label === 'LL' ? C.down : C.muted;
       ctx.font = '9px "SF Mono", monospace';
       ctx.textAlign = 'center';
       ctx.fillText(m.label, x, y + (below ? 12 : -6));
@@ -427,4 +497,129 @@ export function redraw() {
   }
 }
 
+function marker(x, y, side, color) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x - 4, y + 6 * side);
+  ctx.lineTo(x + 4, y + 6 * side);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawPriceActionEvents(ann, bars, right) {
+  const events = ann.price_action_events || [];
+  let labelX = Infinity;
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i], t = event.t / 1000;
+    const x = ts().timeToCoordinate(t);
+    if (x == null || x < 20 || x >= right - 4) continue;
+    const bar = atTime(bars, t);
+    if (!bar) continue;
+    const y = Y(event.side > 0 ? bar.l : bar.h);
+    if (y == null || y < 22 || y > wrap.clientHeight - 25) continue;
+    const tagY = y + event.side * 8, highlight = event.priority === 0;
+    const color = highlight ? C.amber : event.side > 0 ? C.up : C.down;
+    marker(x, tagY, event.side, color);
+    if (labelX - x > 74) {
+      label(x + 27, tagY + event.side * 11, event.label, color, 'right', C.tag, 2);
+      labelX = x;
+    }
+  }
+}
+
+function drawStrategyTrade(trade, bars, right) {
+  const widths = {'1m':60,'5m':300,'15m':900,'30m':1800,'1h':3600,'4h':14400,'1d':86400};
+  const span = widths[interval];
+  const signal = atTime(bars, trade.signal_at / 1000 - span, span);
+  if (!signal) return;
+  const x = ts().timeToCoordinate(signal.t / 1000);
+  const y = Y(trade.side > 0 ? signal.l : signal.h);
+  if (x != null && y != null) {
+    marker(x, y + 10 * trade.side, trade.side, C.gold);
+    label(x + 32, y + 26 * trade.side, trade.side > 0 ? '策略做多' : '策略做空', C.gold, 'right', undefined, 4);
+  }
+  if (payload.at < trade.entry_at) return;
+  const entryBar = atTime(bars, trade.entry_at / 1000, span);
+  const anchor = entryBar ? ts().timeToCoordinate(entryBar.t / 1000) : null;
+  if (anchor == null) return;
+  for (const [price, text, color] of [[trade.entry,'模拟入场',C.gold],[trade.stop,'模拟止损',C.risk],[trade.target,'模拟目标',C.blue]]) {
+    const level = Y(price);
+    if (level == null) continue;
+    line(Math.max(0, anchor), level, right, color, 1.2, [4,4]);
+    label(right - 4, level, text + ' ' + fmtPrice(price), color, 'right', undefined, 4);
+  }
+}
+
+export function focusChartEvent(time, price) {
+  if (!chart || !lastBars?.length) return;
+  const bar = atTime(lastBars, time / 1000);
+  if (!bar) return;
+  const index = lastBars.indexOf(bar);
+  const range = ts().getVisibleLogicalRange();
+  if (range && (index < range.from + 6 || index > range.to - 6)) {
+    ts().setVisibleLogicalRange({from:index - 32,to:index + 24});
+  }
+  focusPrice(price);
+  chart.setCrosshairPosition(bar.c, bar.t / 1000, getPriceSeries());
+}
+
+function clearFocus() {
+  if (focusedLine) focusedLine.series.removePriceLine(focusedLine.line);
+  focusedLine = null;
+}
+
+export function focusPrice(price) {
+  if (!candles || !lastBars || !Number.isFinite(price)) return;
+  clearFocus();
+  const series = getPriceSeries();
+  focusedLine = {series, line: series.createPriceLine({price, color: C.gold, axisLabelVisible: true,
+    lineWidth: 1, lineStyle: 2, title: '关注价位'})};
+}
+
+export function downloadChart() {
+  if (!chart || !lastBars || typeof chart.takeScreenshot !== 'function') return false;
+  const canvas = chart.takeScreenshot();
+  canvas.getContext('2d').drawImage(overlay, 0, 0, canvas.width, canvas.height);
+  canvas.toBlob(blob => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `nka-${payload?.symbol || 'chart'}-${interval}.png`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  return true;
+}
+
+function setPriceSeries() {
+  if (!lastBars) return;
+  const points = lastBars.map(k => ({
+    time: Math.floor(k.t / 1000), open: k.o, high: k.h, low: k.l, close: k.c,
+    ...(style === 'hollow' && k.c >= k.o ? { color: C.bg, borderColor: C.up, wickColor: C.up } : {})
+  }));
+  candles.setData(points);
+  closeLine.setData(style === 'line' ? points.map(k => ({time: k.time, value: k.close})) : []);
+}
+
+export function configureChart(next, mode) {
+  if (!chart) return;
+  const changed = style !== next;
+  style = next;
+  const visible = chart.timeScale().getVisibleLogicalRange();
+  candles.applyOptions({ visible: style !== 'line', borderVisible: style === 'hollow' });
+  closeLine.applyOptions({ visible: style === 'line' });
+  chart.priceScale('right').applyOptions({mode: {normal: 0, log: 1, percent: 2}[mode] ?? 0});
+  if (changed) {
+    clearFocus();
+    setPriceSeries();
+    if (visible) chart.timeScale().setVisibleLogicalRange(visible);
+  }
+  requestAnimationFrame(redraw);
+}
+
 export function getChart() { return chart; }
+export function getPriceSeries() { return style === 'line' ? closeLine : candles; }

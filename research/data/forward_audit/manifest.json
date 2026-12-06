@@ -1,0 +1,26 @@
+{
+  "ends_before_ms": 1796486400000,
+  "files": {
+    "BTCUSDT_1h.json.gz": {
+      "rows": 562,
+      "sha256": "e5d66ad2c83c0f0a2db6631bba1d2dad60e80e885d434534bde90334414fdddf"
+    },
+    "BTCUSDT_4h.json.gz": {
+      "rows": 141,
+      "sha256": "cd4bca5c48eee01c38204a824fea1d2bbbd15440bd80291ab84acd8ea228675a"
+    },
+    "ETHUSDT_1h.json.gz": {
+      "rows": 562,
+      "sha256": "f5b29a6aa95922ebad1ccac135440507fc75469e40a2107878b50e8f406d4b49"
+    },
+    "ETHUSDT_4h.json.gz": {
+      "rows": 141,
+      "sha256": "b2b1437b525e61e458a90310f82cd84aa642dbfbec8e2b2a6704672bacd40075"
+    }
+  },
+  "source": "https://data-api.binance.vision/api/v3/klines",
+  "starts": {
+    "BTCUSDT": 1794456000000,
+    "ETHUSDT": 1794456000000
+  }
+}
