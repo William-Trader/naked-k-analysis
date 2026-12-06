@@ -49,8 +49,13 @@ class TestPingMetrics(unittest.TestCase):
 
     def test_version_bumped(self):
         src = open(os.path.join(_REPO, "dashboard", "server.py"), encoding="utf-8").read()
-        self.assertIn('"version": "2.4.0"', src)
+        self.assertIn('"version": "2.4.1"', src)
 
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_favicon_in_static_allowlist(self):
+        src = open(os.path.join(_REPO, "dashboard", "server.py"), encoding="utf-8").read()
+        self.assertIn('"/favicon.ico"', src)
+

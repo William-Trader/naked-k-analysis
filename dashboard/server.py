@@ -233,7 +233,7 @@ def api_health():
     return {
         "ok": db_ok,
         "service": "naked-k-price-action-terminal",
-        "version": "2.4.0",
+        "version": "2.4.1",
         "as_of": int(time.time() * 1000),
         "db": DB,
         "plans": stats,
@@ -476,7 +476,7 @@ class Handler(BaseHTTPRequestHandler):
         # Static assets contain no data. Requiring a token on them made the
         # panel white-screen as soon as NK_DASH_TOKEN was enabled, because
         # index.html cannot propagate the query token to <link>/<script>.
-        if path == "/styles.css" or path.startswith("/app/") \
+        if path in ("/styles.css", "/favicon.ico") or path.startswith("/app/") \
                 or path.startswith("/vendor/"):
             return True
         # v2.4.0: liveness probe must stay unauthenticated for monitoring.
@@ -518,7 +518,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/ping":
                 _metric_observe(path, time.time() - _t0)
                 return self._send({"ok": True, "service": "naked-k",
-                                   "version": "2.4.0", "ts": int(time.time() * 1000)})
+                                   "version": "2.4.1", "ts": int(time.time() * 1000)})
             if path == "/api/metrics":
                 _metric_observe(path, time.time() - _t0)
                 return self._send(api_metrics_text(), "text/plain; version=0.0.4; charset=utf-8")
