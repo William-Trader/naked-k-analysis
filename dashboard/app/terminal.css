@@ -89,7 +89,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-v
 .side-head {padding:14px 14px 10px;background:#101a28;gap:4px;}
 .side-title {font-size:14px;}
 .side-sub {line-height:1.4;font-size:10px;text-align:right;}
-.inspector-nav {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding:5px 9px 8px;background:#101a28;border-bottom:1px solid var(--line);}
+.inspector-nav {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:5px 9px 8px;background:#101a28;border-bottom:1px solid var(--line);}
 .inspector-nav button {border:0;border-radius:5px;background:transparent;color:var(--muted);padding:7px 4px;cursor:pointer;font-size:12px;}
 .inspector-nav button[aria-pressed=true] {background:#20354e;color:#a8eaff;}
 .side-scroll {padding:8px;scrollbar-width:thin;}
@@ -358,3 +358,23 @@ button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-v
   #research-nav {flex-wrap:wrap;gap:4px;}
   #research-nav button {font-size:11px;padding-inline:6px;}
 }
+
+/* Token 用量面板 */
+.usage-win {display:flex;gap:4px;margin-bottom:7px;}
+.usage-win .ghost-btn {padding:2px 8px;font-size:11px;}
+.usage-win .ghost-btn.on {background:var(--panel-3);border-color:var(--gold);color:var(--text);}
+.usage-kpis {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:7px;}
+.usage-kpis div {display:grid;gap:2px;padding:7px 8px;border:1px solid var(--line);border-radius:7px;background:var(--panel-2);min-width:0;}
+.usage-kpis span {font-size:10px;color:var(--muted);}
+.usage-kpis b {font:700 15px/1.2 var(--mono, ui-monospace, monospace);overflow-wrap:anywhere;}
+.usage-kpis small {font-size:10px;color:var(--text-dim);}
+.usage-note {font-size:10px;color:var(--muted);line-height:1.5;margin:3px 0 6px;}
+.usage-tbl {width:100%;border-collapse:collapse;font-size:11px;text-align:right;white-space:nowrap;margin-bottom:8px;}
+.usage-tbl th {color:var(--muted);font-weight:500;padding:3px 4px;border-bottom:1px solid var(--line);}
+.usage-tbl td {padding:4px;border-bottom:1px solid var(--line-soft);}
+.usage-tbl th:first-child,.usage-tbl td:first-child {text-align:left;}
+.usage-tbl td:last-child {color:var(--muted);}
+.usage-daily {display:grid;gap:4px;}
+.usage-daily .row {display:grid;grid-template-columns:42px minmax(0,1fr) 54px;gap:6px;align-items:center;font-size:10px;color:var(--muted);}
+.usage-bar {display:block;height:5px;border-radius:3px;background:var(--panel-3);overflow:hidden;}
+.usage-bar i {display:block;height:100%;background:var(--gold);}

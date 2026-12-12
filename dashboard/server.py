@@ -555,7 +555,8 @@ def api_strategy_draft(body):
               json.dumps(strategy_lab.EXAMPLES["structure"], ensure_ascii=False) +
               "。字段定义 " + json.dumps(strategy_lab.FEATURES, ensure_ascii=False))
     reply = llm.chat([{"role":"system","content":prompt},{"role":"user","content":text}],
-                     max_tokens=650, temperature=0, timeout=18)
+                     max_tokens=650, temperature=0, timeout=18,
+                     caller="strategy_draft")
     if reply.get("error"):
         return {"error": "模型接口暂不可用"}
     try:
@@ -806,6 +807,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(api_symbol_params(q))
             if path == "/api/llm/status":
                 return self._send(llm.status())
+            if path == "/api/llm/usage":
+                from nakedk import llm_usage
+                return self._send(llm_usage.summary(
+                    (q.get("window") or [llm_usage.DEFAULT_WINDOW])[0]))
             if path == "/api/knowledge":
                 return self._send(api_knowledge(q))
             if path == "/api/stream":

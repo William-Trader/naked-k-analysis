@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>价格行为终端 · PA Terminal</title>
-<link rel="stylesheet" href="/styles.css">
-<link rel="stylesheet" href="/app/terminal.css">
-<link rel="stylesheet" href="/app/appearance.css">
+<link rel="stylesheet" href="/styles.css?v=20261212b">
+<link rel="stylesheet" href="/app/terminal.css?v=20261212b">
+<link rel="stylesheet" href="/app/appearance.css?v=20261212b">
 </head>
 <body>
 <div class="app">
@@ -21,6 +21,7 @@
       <div class="clock" id="clock">--:--:--</div>
       <button class="ghost-btn top-button decision-entry" id="btn-decision">决策雷达</button>
       <button class="ghost-btn top-button" id="btn-research">研究验证</button>
+      <button class="ghost-btn top-button" id="btn-usage" aria-label="Token 用量">用量</button>
       <button class="ghost-btn top-button" id="btn-settings" aria-label="系统设置">⚙ <span>设置</span></button>
     </div>
   </header>
@@ -141,6 +142,7 @@
         <button data-panel="events" aria-pressed="false">标注</button>
         <button data-panel="plans" aria-pressed="false">计划</button>
         <button data-panel="system" aria-pressed="false">数据</button>
+        <button data-panel="usage" aria-pressed="false">用量</button>
       </div>
       <div class="side-scroll" id="side-scroll">
         <div class="skeleton-card">正在建立分析…</div>
@@ -228,6 +230,6 @@
   <div class="research-body" id="research-body"></div>
 </dialog>
 <script src="/vendor/lwc.js"></script>
-<script type="module" src="/app/main.js"></script>
+<script type="module" src="/app/main.js?v=20261212b"></script>
 </body>
 </html>

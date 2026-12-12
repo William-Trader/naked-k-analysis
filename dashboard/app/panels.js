@@ -2,6 +2,7 @@ import {
   fmt, fmtPrice, pct, colorOf, dirCN, statusCN, agreeCN, esc,
   timeHM, timeFull, timeAgo, marketCN
 } from './format.js';
+import { get } from './api.js';
 
 const $ = id => document.getElementById(id);
 const structureCN = value => ({
@@ -315,6 +316,96 @@ function annotationPanel(frame) {
       </button>`).join('') : '<p class="radar-empty">当前图表暂无已确认事件。</p>'}</div></div>`;
 }
 
+/* ── Token 用量 ─────────────────────────────────────────────── */
+const usageNames = {
+  annotate: '图表解读', optimize: '参数调优', strategy_draft: '策略草稿',
+  probe: '连通检测', chat: '通用调用'
+};
+const usageWindows = [['24h', '24 小时'], ['7d', '7 天'], ['30d', '30 天']];
+const usageLabel = w => (usageWindows.find(([k]) => k === w) || [w, w])[1];
+let usageWindow = '7d';
+let usageBound = false;
+
+function tok(n) {
+  const v = Number(n) || 0;
+  if (v >= 1e9) return (v / 1e9).toFixed(2) + 'B';
+  if (v >= 1e6) return (v / 1e6).toFixed(2) + 'M';
+  if (v >= 1e3) return (v / 1e3).toFixed(1) + 'K';
+  return String(v);
+}
+
+function usageKpi(label, value, sub) {
+  return `<div><span>${esc(label)}</span><b>${esc(value)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
+}
+
+function usageBody(data) {
+  const t = data.totals || {};
+  if (!t.requests) {
+    return '<div class="empty">该窗口内没有 LLM 调用记录。<br><span class="mono">生成一次解读或参数调优后即会记账</span></div>';
+  }
+  const rows = (data.by_caller || []).map(x => `<tr>
+      <td>${esc(usageNames[x.caller] || x.caller)}</td>
+      <td>${esc(String(x.requests))}</td>
+      <td>${esc(tok(x.prompt_tokens))}</td>
+      <td>${esc(tok(x.completion_tokens))}</td>
+      <td><b>${esc(tok(x.total_tokens))}</b></td>
+      <td>${esc(Number(x.share || 0).toFixed(1) + '%')}</td>
+    </tr>`).join('');
+  const daily = (data.daily || []).slice(-7);
+  const peak = Math.max(1, ...daily.map(d => Number(d.total_tokens) || 0));
+  const bars = daily.map(d => `<div class="row">
+      <span>${esc(String(d.date || '').slice(5))}</span>
+      <span class="usage-bar"><i style="width:${Math.max(2, Math.round((Number(d.total_tokens) || 0) * 100 / peak))}%"></i></span>
+      <span>${esc(tok(d.total_tokens))}</span>
+    </div>`).join('');
+  const model = (data.by_model || []).map(m => esc(m.model) + ' ' + tok(m.total_tokens)).join(' · ');
+  return `
+    <div class="usage-kpis">
+      ${usageKpi('请求', String(t.requests), t.failed ? t.failed + ' 次失败' : '全部成功')}
+      ${usageKpi('总 tokens', tok(t.total_tokens), usageLabel(data.window))}
+      ${usageKpi('prompt', tok(t.prompt_tokens), '缓存命中 ' + tok(t.cached_tokens))}
+      ${usageKpi('completion', tok(t.completion_tokens), '平均 ' + esc(String(t.avg_latency_ms || 0)) + 'ms')}
+    </div>
+    <div class="usage-note">占比按窗口内总 tokens 计 · 缓存命中率 ${esc(String(t.cache_hit_rate || 0))}% · 模型 ${model || '—'}</div>
+    <table class="usage-tbl">
+      <thead><tr><th>接口</th><th>请求</th><th>prompt</th><th>completion</th><th>合计</th><th>占比</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    ${bars ? `<div class="usage-daily">${bars}</div>` : ''}
+    <div class="usage-note">账本 ${esc(String(data.ledger?.file || ''))} · ${esc(String(data.ledger?.rows || 0))} 行 · ${esc(String(Math.round((data.ledger?.bytes || 0) / 1024)))} KB</div>`;
+}
+
+function usagePanel(data) {
+  const buttons = usageWindows.map(([k, label]) =>
+    `<button class="ghost-btn${k === usageWindow ? ' on' : ''}" data-usage-win="${k}">${label}</button>`).join('');
+  return card('Token 用量', '按接口记账', `
+    <div class="usage-win">${buttons}</div>
+    <div id="usage-body">${data ? usageBody(data) : '<div class="empty">读取中…</div>'}</div>`);
+}
+
+async function loadUsage(el) {
+  if (!usageBound) {
+    usageBound = true;
+    el.addEventListener('click', async event => {
+      const button = event.target.closest('[data-usage-win]');
+      if (!button) return;
+      usageWindow = button.dataset.usageWin;
+      for (const item of el.querySelectorAll('[data-usage-win]')) {
+        item.classList.toggle('on', item === button);
+      }
+      await loadUsage(el);
+    });
+  }
+  const body = el.querySelector('#usage-body');
+  if (!body) return;
+  body.innerHTML = '<div class="empty">读取中…</div>';
+  try {
+    body.innerHTML = usageBody(await get('/api/llm/usage', { window: usageWindow }));
+  } catch (error) {
+    body.innerHTML = `<div class="empty" style="color:var(--amber)">读取失败：${esc(error.message)}</div>`;
+  }
+}
+
 export function renderPanels(el, st) {
   const p = st.symbols[st.active];
   const frame = st.currentChart;
@@ -323,6 +414,11 @@ export function renderPanels(el, st) {
   const mode = st.panel || 'verdict';
   const analysis = p?.interval_order?.map(t => t.toUpperCase()).join(' / ') || '—';
   $('side-sub').textContent = `图表 ${period.toUpperCase()} · 分析 ${analysis}`;
+  if (mode === 'usage') {
+    el.innerHTML = usagePanel(null);
+    loadUsage(el);
+    return;
+  }
   if (mode === 'events') {
     el.innerHTML = annotationPanel(frame);
     return;

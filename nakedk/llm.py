@@ -36,9 +36,15 @@ import os
 import re
 import threading
 import time
+import urllib.error
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+try:  # accounting is optional: a broken ledger must never break a call
+    from .llm_usage import record as _usage_record
+except Exception:  # pragma: no cover - import guard
+    def _usage_record(*args, **kwargs):
+        return None
 DEFAULT_BASE = "https://api.openai.com/v1"
 DEFAULT_MODEL = "gpt-4o-mini"
 CONFIG_PATH = os.environ.get("NK_LLM_CONFIG") or os.path.join(
@@ -215,7 +221,8 @@ def _post(url, payload, headers, timeout):
         return json.loads(r.read().decode("utf-8"))
 
 
-def chat(messages, max_tokens=700, temperature=0.2, timeout=None):
+def chat(messages, max_tokens=700, temperature=0.2, timeout=None, caller="chat"):
+    """One round-trip. ``caller`` labels the token ledger row, nothing else."""
     s = _settings()
     if not s["enabled"]:
         return {"enabled": False, "error": "llm_disabled", "reason": s["reason"]}
@@ -224,15 +231,35 @@ def chat(messages, max_tokens=700, temperature=0.2, timeout=None):
         headers["Authorization"] = "Bearer " + s["key"]
     payload = {"model": s["model"], "messages": messages,
                "temperature": temperature, "max_tokens": max_tokens}
+    # 2026-12-12: DeepSeek-V4.1 默认 high 思考强度，思维链会吃满 max_tokens 导致正文空。
+    # 默认压到 low（NK_LLM_EFFORT 可调，off/none 表示不带该参数）。
+    effort = (os.environ.get("NK_LLM_EFFORT") or "low").strip()
+    if effort and effort.lower() not in ("off", "none", "0", "false"):
+        payload["reasoning_effort"] = effort
+    started = time.monotonic()
     try:
-        data = _post(s["base"] + "/chat/completions", payload, headers,
-                     timeout or s["timeout"])
+        try:
+            data = _post(s["base"] + "/chat/completions", payload, headers,
+                         timeout or s["timeout"])
+        except urllib.error.HTTPError as exc:
+            # 只有 DeepSeek 4.x 认这个参数；其他 OpenAI 兼容端会 400，去掉再试一次。
+            if exc.code != 400 or "reasoning_effort" not in payload:
+                raise
+            payload.pop("reasoning_effort", None)
+            data = _post(s["base"] + "/chat/completions", payload, headers,
+                         timeout or s["timeout"])
+        elapsed = int((time.monotonic() - started) * 1000)
         content = (((data.get("choices") or [{}])[0].get("message") or {})
                    .get("content") or "")
+        model = data.get("model") or s["model"]
+        usage = data.get("usage") or {}
+        _usage_record(caller, model, usage, True, elapsed)
         return {"enabled": True, "content": content,
-                "model": data.get("model") or s["model"],
-                "usage": data.get("usage") or {}}
+                "model": model,
+                "usage": usage}
     except Exception as e:
+        _usage_record(caller, s["model"], {}, False,
+                      int((time.monotonic() - started) * 1000), e)
         return {"enabled": True, "error": str(e)[:300]}
 
 
@@ -307,7 +334,8 @@ def annotate(payload, use_cache=True):
             return {"enabled": True, "cached": True, **hit}
     res = chat([{"role": "system", "content": ANNOTATE_SYSTEM},
                 {"role": "user", "content": json.dumps(payload, ensure_ascii=False,
-                                                       default=str)}])
+                                                       default=str)}],
+               caller="annotate")
     if not res.get("enabled") or res.get("error"):
         return {"enabled": True, "error": res.get("error", "llm_error")}
     obj = _json_block(res.get("content"))
@@ -344,7 +372,7 @@ def propose_params(payload, allowed: dict, bounds: dict, use_cache=False):
     res = chat([{"role": "system", "content": TUNE_SYSTEM},
                 {"role": "user", "content": json.dumps(send, ensure_ascii=False,
                                                        default=str)}],
-               max_tokens=700, temperature=0.1)
+               max_tokens=700, temperature=0.1, caller="optimize")
     if not res.get("enabled") or res.get("error"):
         return {"enabled": True, "error": res.get("error", "llm_error")}
     obj = _json_block(res.get("content")) or {}
@@ -364,6 +392,11 @@ def propose_params(payload, allowed: dict, bounds: dict, use_cache=False):
 
 
 def probe():
-    """One cheap round-trip used by scripts/llm_check.py."""
-    return chat([{"role": "user", "content": "只回复 OK"}], max_tokens=8,
-                temperature=0)
+    """One cheap round-trip used by scripts/llm_check.py.
+
+    max_tokens must cover the reasoning preamble as well: with 4.x thinking
+    models an 8-token budget is spent on reasoning and the body comes back
+    empty, which used to look like a successful but useless ping.
+    """
+    return chat([{"role": "user", "content": "只回复 OK"}], max_tokens=64,
+                temperature=0, caller="probe")

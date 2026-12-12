@@ -26,6 +26,7 @@ drawings.json
 *.key
 .env
 .env.*
+*.env
 *.pem
 id_rsa*
 

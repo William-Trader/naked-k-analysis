@@ -18,6 +18,18 @@ let workstation;
 const allowedIntervals = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
 const PREFERENCES = 'nka-chart-layers-v1';
 
+function openInspectorPanel(name) {
+  state.panel = name;
+  for (const item of $('inspector-nav').querySelectorAll('button')) {
+    item.setAttribute('aria-pressed', String(item.dataset.panel === name));
+  }
+  $('side-scroll').scrollTop = 0;
+  renderPanels($('side-scroll'), state);
+  if (window.matchMedia('(max-width:1020px)').matches) {
+    document.querySelector('.side-pane')?.scrollIntoView({ block: 'start' });
+  }
+}
+
 function supported(symbol) {
   const intervals = state.universe.find(item => item.symbol === symbol)?.intervals || allowedIntervals;
   return allowedIntervals.filter(item => intervals.includes(item));
@@ -209,16 +221,12 @@ function bindUI() {
     const on = document.body.classList.toggle('chart-expanded');
     $('btn-expand').setAttribute('aria-pressed', String(on));
   });
+  $('btn-usage').addEventListener('click', () => openInspectorPanel('usage'));
   $('inspector-nav').addEventListener('click', e => {
     const button = e.target.closest('[data-panel]');
     if (!button) return;
     if (workstation?.replay()) return;
-    state.panel = button.dataset.panel;
-    for (const item of $('inspector-nav').querySelectorAll('button')) {
-      item.setAttribute('aria-pressed', String(item === button));
-    }
-    $('side-scroll').scrollTop = 0;
-    renderPanels($('side-scroll'), state);
+    openInspectorPanel(button.dataset.panel);
   });
   $('btn-reanalyze').addEventListener('click', () => analyzeNow());
   $('side-scroll').addEventListener('click', onPanelClick);
